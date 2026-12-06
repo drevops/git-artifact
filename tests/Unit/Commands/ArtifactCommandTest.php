@@ -163,6 +163,19 @@ final class ArtifactCommandTest extends UnitTestCase {
         ' Cleanup stale:         Yes (patterns "feature/*", "bugfix/*", older than 3 days)',
       ],
     ];
+    yield 'ssh key exchange' => [
+      ['remoteUrl' => 'git@github.com:user/repo.git', 'kexSummary' => 'Post-quantum (mlkem768x25519-sha256)'],
+      [
+        $timestamp,
+        ' Mode:                  force-push',
+        ' Source repository:     /path/to/src',
+        ' Remote repository:     git@github.com:user/repo.git',
+        ' Remote branch:         main',
+        ' Gitignore file:        No',
+        ' Will push:             Yes',
+        ' SSH key exchange:      Post-quantum (mlkem768x25519-sha256)',
+      ],
+    ];
   }
 
   #[DataProvider('dataProviderShowReport')]
