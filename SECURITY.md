@@ -46,7 +46,7 @@ To verify a downloaded binary:
    gh attestation verify git-artifact --repo drevops/git-artifact
    ```
 
-   To check it offline, download `git-artifact-php-TAG.intoto.jsonl` from the release and add `--bundle git-artifact-php-TAG.intoto.jsonl`. Replace `TAG` with the release's tag.
+   To check it offline, download `git-artifact-php-TAG.intoto.jsonl` from the release and save the trust roots with `gh attestation trusted-root > trusted_root.jsonl` while still online. Then add `--bundle git-artifact-php-TAG.intoto.jsonl --custom-trusted-root trusted_root.jsonl`. Replace `TAG` with the release's tag.
 
    Or check the signature and the checksum with GPG:
 
