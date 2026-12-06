@@ -1,6 +1,8 @@
 name: Test PHP
 
 on:
+  schedule:
+    - cron: '23 4 * * *'
   push:
     branches:
       - main
@@ -9,20 +11,13 @@ on:
       - main
       - 'feature/**'
   workflow_dispatch:
-    inputs:
-      enable_terminal:
-        type: boolean
-        description: 'Enable terminal session.'
-        required: false
-        default: false
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   test-php:
-    name: test-php (${{ matrix.php-versions }}${{ matrix.deps == 'lowest' && ', lowest' || '' }})
-    runs-on: ubuntu-latest
+    name: PHP ${{ matrix.php-versions }}, Deps ${{ matrix.deps }}, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
 
     permissions:
       contents: read
@@ -31,7 +26,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php-versions: ['8.3', '8.4', '8.5']
+        os:
+          - ubuntu-latest
+        php-versions: ['8.3', '8.4', '8.5', '8.6']
         deps: ['normal', 'lowest']
 
     steps:
@@ -64,11 +61,12 @@ jobs:
           git config --global user.email "${{ secrets.DEPLOY_USER_EMAIL }}"
 
       - name: Install dependencies
+        shell: bash
         run: |
           if [[ "${{ matrix.deps }}" == "lowest" ]]; then
-            composer update --prefer-lowest --prefer-stable ${{ matrix.php-versions == '8.5' && '--ignore-platform-reqs' || '' }}
+            composer update --no-scripts --prefer-lowest --prefer-stable ${{ (matrix.php-versions == '8.5' || matrix.php-versions == '8.6') && '--ignore-platform-req=php+' || '' }}
           else
-            composer install ${{ matrix.php-versions == '8.5' && '--ignore-platform-reqs' || '' }}
+            composer install --no-scripts ${{ (matrix.php-versions == '8.5' || matrix.php-versions == '8.6') && '--ignore-platform-req=php+' || '' }}
           fi
 
       - name: Validate composer.json
@@ -81,7 +79,7 @@ jobs:
           composer audit --no-dev
 
       - name: Check coding standards
-        if: matrix.php-versions == '8.4' && matrix.deps == 'normal'
+        if: matrix.php-versions == '8.4' && matrix.deps == 'normal' && matrix.os == 'ubuntu-latest'
         run: composer lint
         continue-on-error: ${{ vars.CI_LINT_IGNORE_FAILURE == '1' }}
 
@@ -90,7 +88,7 @@ jobs:
         continue-on-error: ${{ vars.CI_TEST_IGNORE_FAILURE == '1' }}
 
       - name: Check code coverage threshold
-        if: matrix.php-versions == '8.4' && matrix.deps == 'normal'
+        if: matrix.php-versions == '8.4' && matrix.deps == 'normal' && matrix.os == 'ubuntu-latest'
         run: |
           test -f .logs/cobertura.xml || { echo "Missing .logs/cobertura.xml"; exit 1; }
           RATE=$(grep -o 'line-rate="[0-9.]*"' .logs/cobertura.xml | head -1 | tr -cd '0-9.')
@@ -106,10 +104,13 @@ jobs:
           CI_CODE_COVERAGE_THRESHOLD: ${{ vars.CI_CODE_COVERAGE_THRESHOLD || '80' }}
 
       - name: Post coverage summary as PR comment
-        if: matrix.php-versions == '8.4' && matrix.deps == 'normal' && github.event_name == 'pull_request'
+        if: matrix.php-versions == '8.4' && matrix.deps == 'normal' && matrix.os == 'ubuntu-latest' && github.event_name == 'pull_request'
         uses: marocchino/sticky-pull-request-comment@70d2764d1a7d5d9560b100cbea0077fc8f633987 # v3
         with:
+          header: coverage-php
           message: |
+            **PHP code coverage**
+
             ```
             ${{ env.COVERAGE_CONTENT }}
             ```
@@ -119,14 +120,14 @@ jobs:
       - name: Upload coverage report as an artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ${{github.job}}-code-coverage-report-${{ matrix.php-versions }}-${{ matrix.deps }}
+          name: ${{github.job}}-code-coverage-report-${{ matrix.php-versions }}-${{ matrix.deps }}-${{ matrix.os }}
           path: .logs
           include-hidden-files: true
           if-no-files-found: error
 
       - name: Upload test results to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
-        if: matrix.php-versions == '8.4' && matrix.deps == 'normal' && env.CODECOV_TOKEN != ''
+        if: matrix.php-versions == '8.4' && matrix.deps == 'normal' && matrix.os == 'ubuntu-latest' && env.CODECOV_TOKEN != ''
         with:
           files: .logs/junit.xml
           report_type: test_results
@@ -136,23 +137,19 @@ jobs:
 
       - name: Upload coverage report to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
-        if: matrix.php-versions == '8.4' && matrix.deps == 'normal' && env.CODECOV_TOKEN != ''
+        if: matrix.php-versions == '8.4' && matrix.deps == 'normal' && matrix.os == 'ubuntu-latest' && env.CODECOV_TOKEN != ''
         with:
           files: .logs/cobertura.xml
           fail_ci_if_error: true
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
-      - name: Setup upterm session
-        if: ${{ !cancelled() && github.event.inputs.enable_terminal == 'true' }}
-        uses: owenthereal/action-upterm@6c2d60e09009f59cb4c45c88767c78701f14d121 # v2
-        timeout-minutes: 30
-        with:
-          limit-access-to-actor: true
-
   build-php:
-    name: build-php
+    name: Build PHAR
     runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout code
@@ -172,7 +169,7 @@ jobs:
           php-version: 8.4
 
       - name: Install dependencies
-        run: composer install
+        run: composer install --no-scripts
 
       - name: Build PHAR
         run: composer build
@@ -182,13 +179,6 @@ jobs:
           ./.build/git-artifact --version
           ./.build/git-artifact --help || exit 1
 
-      - name: Setup upterm session
-        if: ${{ !cancelled() && github.event.inputs.enable_terminal == 'true' }}
-        uses: owenthereal/action-upterm@6c2d60e09009f59cb4c45c88767c78701f14d121 # v2
-        timeout-minutes: 30
-        with:
-          limit-access-to-actor: true
-
   # Demonstration of deployment in 'force-push' mode.
   deploy-force-push:
     needs:
@@ -196,6 +186,12 @@ jobs:
       - build-php
 
     runs-on: ubuntu-latest
+    # Each run pushes to the destination repository, and branch mode leaves a
+    # new branch there every time.
+    if: github.event_name != 'schedule'
+
+    permissions:
+      contents: read
 
     env:
       GITHUB_BRANCH: ${{ github.head_ref || github.ref_name }}
@@ -233,7 +229,7 @@ jobs:
           git config --global user.email "${{ secrets.DEPLOY_USER_EMAIL }}"
 
       - name: Install dependencies
-        run: composer install
+        run: composer install --no-scripts
 
       # Test file will have a consistent name between deployments, but
       # the contents will be added to on each deployment to simulate
@@ -292,6 +288,12 @@ jobs:
       - build-php
 
     runs-on: ubuntu-latest
+    # Each run pushes to the destination repository, and branch mode leaves a
+    # new branch there every time.
+    if: github.event_name != 'schedule'
+
+    permissions:
+      contents: read
 
     env:
       GITHUB_BRANCH: ${{ github.head_ref || github.ref_name }}
@@ -329,7 +331,7 @@ jobs:
           git config --global user.email "${{ secrets.DEPLOY_USER_EMAIL }}"
 
       - name: Install dependencies
-        run: composer install
+        run: composer install --no-scripts
 
       # Test file will have a consistent name between deployments, but
       # the contents will be added to on each deployment to simulate
