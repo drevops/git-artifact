@@ -26,6 +26,7 @@
     },
     "require-dev": {
         "bamarni/composer-bin-plugin": "^1.9.1",
+        "composer": ">=2.11.0",
         "dealerdirect/phpcodesniffer-composer-installer": "^1.2.1",
         "drevops/phpcs-standard": "^1.1.0",
         "drupal/coder": "^9.0.1",
@@ -55,14 +56,24 @@
             "ergebnis/composer-normalize": true,
             "pyrech/composer-changelogs": true
         },
-        "audit": {
-            "abandoned": "report",
-            "block-insecure": true
-        },
         "bump-after-update": true,
+        "discard-changes": true,
         "platform": {
             "php": "8.3.0"
-        }
+        },
+        "policy": {
+            "advisories": {
+                "block": true,
+                "audit": "fail"
+            },
+            "abandoned": {
+                "audit": "report"
+            },
+            "cooldown": {
+                "period": "7 days"
+            }
+        },
+        "sort-packages": true
     },
     "extra": {
         "bamarni-bin": {

@@ -46,7 +46,7 @@ jobs:
 
       - run:
           name: Install dependencies
-          command: composer install --ansi --no-progress --no-interaction --no-suggest --prefer-dist
+          command: composer install --ansi --no-progress --no-interaction --no-suggest --prefer-dist --no-scripts
 
       - run:
           name: Lint code
