@@ -90,10 +90,10 @@ final class KeyExchangeTest extends UnitTestCase {
   }
 
   public static function dataProviderBuildCommand(): \Iterator {
-    yield 'plain ssh' => ['ssh', ['mlkem768x25519-sha256'], 'ssh -o KexAlgorithms=mlkem768x25519-sha256 -o ControlPath=none'];
-    yield 'multiple algorithms' => ['ssh', ['mlkem768x25519-sha256', 'sntrup761x25519-sha512'], 'ssh -o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512 -o ControlPath=none'];
-    yield 'existing options kept first' => ['ssh -i ~/.ssh/deploy -o KexAlgorithms=curve25519-sha256 ', ['mlkem768x25519-sha256'], 'ssh -i ~/.ssh/deploy -o KexAlgorithms=curve25519-sha256 -o KexAlgorithms=mlkem768x25519-sha256 -o ControlPath=none'];
-    yield 'existing control path kept first' => ['ssh -o ControlPath=~/.ssh/cm-%C', ['mlkem768x25519-sha256'], 'ssh -o ControlPath=~/.ssh/cm-%C -o KexAlgorithms=mlkem768x25519-sha256 -o ControlPath=none'];
+    yield 'plain ssh' => ['ssh', ['mlkem768x25519-sha256'], 'ssh -o KexAlgorithms=mlkem768x25519-sha256 -S none'];
+    yield 'multiple algorithms' => ['ssh', ['mlkem768x25519-sha256', 'sntrup761x25519-sha512'], 'ssh -o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512 -S none'];
+    yield 'existing options kept first' => ['ssh -i ~/.ssh/deploy -o KexAlgorithms=curve25519-sha256 ', ['mlkem768x25519-sha256'], 'ssh -i ~/.ssh/deploy -o KexAlgorithms=curve25519-sha256 -o KexAlgorithms=mlkem768x25519-sha256 -S none'];
+    yield 'existing control path' => ['ssh -o ControlPath=~/.ssh/cm-%C', ['mlkem768x25519-sha256'], 'ssh -o ControlPath=~/.ssh/cm-%C -o KexAlgorithms=mlkem768x25519-sha256 -S none'];
   }
 
   #[DataProvider('dataProviderResolveBinary')]

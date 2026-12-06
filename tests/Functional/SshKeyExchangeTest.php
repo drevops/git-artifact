@@ -56,6 +56,13 @@ final class SshKeyExchangeTest extends FunctionalTestCase {
     symlink($this->dst, $this->dst . '.git');
     $this->sshRemote = 'git@localhost:' . $this->dst . '.git';
 
+    // A developer's global or system core.sshCommand would bypass the fake
+    // client, so git reads only an identity from a fixture global config.
+    $global_config = $this->fixtureDir . DIRECTORY_SEPARATOR . 'gitconfig';
+    $this->fs->dumpFile($global_config, "[user]\n\tname = Test User\n\temail = test@example.com\n");
+    $this->setEnv('GIT_CONFIG_GLOBAL', $global_config);
+    $this->setEnv('GIT_CONFIG_NOSYSTEM', '1');
+
     $this->setEnv('PATH', $this->sshDir . PATH_SEPARATOR . getenv('PATH'));
     $this->setEnv('GIT_SSH_COMMAND', NULL);
     $this->setEnv('GIT_SSH', NULL);
@@ -83,7 +90,7 @@ final class SshKeyExchangeTest extends FunctionalTestCase {
     $this->assertStringContainsString('SSH key exchange algorithms: mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', $output);
 
     $this->assertSame(['-Q kex', '-V'], $this->getSshProbes());
-    $this->assertSame(['-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', '-o ControlPath=none'], $this->getSshConnectionOptions());
+    $this->assertSame(['-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', '-S none'], $this->getSshConnectionOptions());
     $this->gitAssertFilesCommitted($this->dst, ['f1'], 'testbranch');
   }
 
@@ -93,7 +100,7 @@ final class SshKeyExchangeTest extends FunctionalTestCase {
     $output = $this->assertArtifactCommandSuccess(['remote' => $this->sshRemote]);
 
     $this->assertStringContainsString('SSH key exchange:      Post-quantum (sntrup761x25519-sha512@openssh.com)', $output);
-    $this->assertSame(['-o KexAlgorithms=sntrup761x25519-sha512@openssh.com', '-o ControlPath=none'], $this->getSshConnectionOptions());
+    $this->assertSame(['-o KexAlgorithms=sntrup761x25519-sha512@openssh.com', '-S none'], $this->getSshConnectionOptions());
   }
 
   public function testExistingGitSshCommand(): void {
@@ -101,7 +108,7 @@ final class SshKeyExchangeTest extends FunctionalTestCase {
 
     $this->assertArtifactCommandSuccess(['remote' => $this->sshRemote]);
 
-    $this->assertSame(['-o ConnectTimeout=7', '-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', '-o ControlPath=none'], $this->getSshConnectionOptions());
+    $this->assertSame(['-o ConnectTimeout=7', '-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', '-S none'], $this->getSshConnectionOptions());
   }
 
   public function testExistingCoreSshCommand(): void {
@@ -109,7 +116,7 @@ final class SshKeyExchangeTest extends FunctionalTestCase {
 
     $this->assertArtifactCommandSuccess(['remote' => $this->sshRemote]);
 
-    $this->assertSame(['-o ConnectTimeout=9', '-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', '-o ControlPath=none'], $this->getSshConnectionOptions());
+    $this->assertSame(['-o ConnectTimeout=9', '-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', '-S none'], $this->getSshConnectionOptions());
   }
 
   public function testGitSshCommandTakesPrecedenceOverCoreSshCommand(): void {
@@ -118,7 +125,7 @@ final class SshKeyExchangeTest extends FunctionalTestCase {
 
     $this->assertArtifactCommandSuccess(['remote' => $this->sshRemote]);
 
-    $this->assertSame(['-o ConnectTimeout=7', '-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', '-o ControlPath=none'], $this->getSshConnectionOptions());
+    $this->assertSame(['-o ConnectTimeout=7', '-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', '-S none'], $this->getSshConnectionOptions());
   }
 
   public function testRelativeSshClientIsProbedFromSource(): void {
@@ -129,7 +136,7 @@ final class SshKeyExchangeTest extends FunctionalTestCase {
     $this->assertArtifactCommandSuccess(['remote' => $this->sshRemote]);
 
     $this->assertSame(['-Q kex', '-V'], $this->getSshProbes());
-    $this->assertSame(['-o ConnectTimeout=9', '-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', '-o ControlPath=none'], $this->getSshConnectionOptions());
+    $this->assertSame(['-o ConnectTimeout=9', '-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', '-S none'], $this->getSshConnectionOptions());
   }
 
   public function testClientWithAnotherName(): void {
@@ -156,12 +163,23 @@ final class SshKeyExchangeTest extends FunctionalTestCase {
   }
 
   public function testExistingKexAlgorithmsOption(): void {
+    $this->setClientKex(self::CLIENT_KEX_CLASSICAL);
     $this->setEnv('GIT_SSH_COMMAND', 'ssh -o KexAlgorithms=curve25519-sha256');
 
     $output = $this->assertArtifactCommandSuccess(['remote' => $this->sshRemote]);
 
+    $this->assertStringContainsString(sprintf('The post-quantum SSH key exchange is not enforced for remote "%s" because the SSH command sets its own KexAlgorithms option.', $this->sshRemote), $output);
     $this->assertStringContainsString('SSH key exchange:      Set by the SSH command (KexAlgorithms option)', $output);
-    $this->assertSame(['-o KexAlgorithms=curve25519-sha256', '-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', '-o ControlPath=none'], $this->getSshConnectionOptions());
+    $this->assertSame([], $this->getSshProbes());
+    $this->assertSame(['-o KexAlgorithms=curve25519-sha256'], $this->getSshConnectionOptions());
+  }
+
+  public function testStatusResetBetweenRuns(): void {
+    $this->assertArtifactCommandSuccess(['remote' => $this->sshRemote]);
+
+    $output = $this->assertArtifactCommandSuccess(['--branch' => 'testbranch2'], 'testbranch2');
+
+    $this->assertStringNotContainsString('SSH key exchange', $output);
   }
 
   public function testDryRunSkipsRequirement(): void {
@@ -365,7 +383,7 @@ final class SshKeyExchangeTest extends FunctionalTestCase {
         continue;
       }
 
-      preg_match_all('/-o (?!SendEnv=)\S+/', $call, $matches);
+      preg_match_all('/-o (?!SendEnv=)\S+|-S \S+/', $call, $matches);
       $options = [...$options, ...$matches[0]];
     }
 

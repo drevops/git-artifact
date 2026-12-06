@@ -70,10 +70,9 @@ class KeyExchange {
   /**
    * Build an SSH command that restricts the key exchange algorithms.
    *
-   * SSH uses the first value it receives for an option, so a KexAlgorithms or
-   * ControlPath option already present in the base command takes precedence.
-   * ControlPath=none stops the push from reusing a multiplexed connection
-   * that negotiated a different key exchange.
+   * "-S none" stops the push from reusing a multiplexed connection that
+   * negotiated a different key exchange. SSH applies "-S" over any earlier
+   * "-o ControlPath" value and ignores ControlPath set later.
    *
    * @param string $base
    *   The SSH command to extend.
@@ -81,10 +80,10 @@ class KeyExchange {
    *   Key exchange algorithms to allow.
    *
    * @return string
-   *   The SSH command with the KexAlgorithms and ControlPath options appended.
+   *   The SSH command with the KexAlgorithms and "-S none" options appended.
    */
   public static function buildCommand(string $base, array $algorithms): string {
-    return sprintf('%s -o KexAlgorithms=%s -o ControlPath=none', trim($base), implode(',', $algorithms));
+    return sprintf('%s -o KexAlgorithms=%s -S none', trim($base), implode(',', $algorithms));
   }
 
   /**

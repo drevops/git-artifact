@@ -578,6 +578,9 @@ class ArtifactCommand extends Command {
    * does not answer "-Q kex" falls back to probing "ssh" from PATH.
    */
   protected function configureKeyExchange(): void {
+    $this->kexAlgorithms = [];
+    $this->kexSummary = '';
+
     if (!ArtifactGitRepository::isSshRemote($this->remoteUrl)) {
       return;
     }
@@ -607,6 +610,15 @@ class ArtifactCommand extends Command {
 
     $base ??= 'ssh';
 
+    // SSH uses the first KexAlgorithms value, so one already in the command
+    // replaces the post-quantum list.
+    if (preg_match('/kexalgorithms/i', $base)) {
+      $this->kexSummary = 'Set by the SSH command (KexAlgorithms option)';
+      $this->logger->warning(sprintf('The post-quantum SSH key exchange is not enforced for remote "%s" because the SSH command sets its own KexAlgorithms option.', $this->remoteUrl));
+
+      return;
+    }
+
     $binary = KeyExchange::resolveBinary($base);
     $kex = new KeyExchange($binary, $this->sourceDir);
     $algorithms = $kex->getPostQuantumAlgorithms();
@@ -627,11 +639,8 @@ class ArtifactCommand extends Command {
     $this->logger->debug(sprintf('SSH key exchange algorithms: %s', implode(',', $algorithms)));
 
     $this->kexAlgorithms = $algorithms;
+    $this->kexSummary = sprintf('Post-quantum (%s)', implode(', ', $algorithms));
     $this->repo->setSshCommand(KeyExchange::buildCommand($base, $algorithms));
-
-    // SSH uses the first KexAlgorithms value, so one already in the command
-    // replaces the post-quantum list.
-    $this->kexSummary = preg_match('/kexalgorithms/i', $base) ? 'Set by the SSH command (KexAlgorithms option)' : sprintf('Post-quantum (%s)', implode(', ', $algorithms));
   }
 
   /**
