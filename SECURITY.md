@@ -43,7 +43,7 @@ To verify a downloaded binary:
 2. Check the attestation with [GitHub CLI](https://cli.github.com):
 
    ```bash
-   gh attestation verify git-artifact --repo drevops/git-artifact
+   gh attestation verify git-artifact --repo drevops/git-artifact --signer-workflow drevops/git-artifact/.github/workflows/release-php.yml
    ```
 
    To check it offline, download `git-artifact-php-TAG.intoto.jsonl` from the release and save the trust roots with `gh attestation trusted-root > trusted_root.jsonl` while still online. Then add `--bundle git-artifact-php-TAG.intoto.jsonl --custom-trusted-root trusted_root.jsonl`. Replace `TAG` with the release's tag.
@@ -83,7 +83,7 @@ To verify a downloaded binary:
 Each published image carries a build provenance attestation. Check it with [GitHub CLI](https://cli.github.com):
 
 ```bash
-gh attestation verify oci://drevops/git-artifact:TAG --repo drevops/git-artifact
+gh attestation verify oci://drevops/git-artifact:TAG --repo drevops/git-artifact --signer-workflow drevops/git-artifact/.github/workflows/release-docker.yml
 ```
 
 Replace `TAG` with the image tag. A name without a registry resolves to Docker Hub.

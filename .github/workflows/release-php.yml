@@ -177,7 +177,8 @@ jobs:
           mkdir -m 700 "${GNUPGHOME}"
           gpg --batch --quiet --import "${GITHUB_WORKSPACE}/release-key.asc"
           status="$(gpg --batch --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS 2>/dev/null || true)"
-          grep -q "^\[GNUPG:\] VALIDSIG ${GPG_FINGERPRINT} " <<<"${status}" || { echo "::error::SHA256SUMS is not signed by the key '${GPG_FINGERPRINT}'."; exit 1; }
+          # VALIDSIG names the signing subkey first and the primary key last.
+          awk -v fpr="${GPG_FINGERPRINT}" '$2 == "VALIDSIG" && ($3 == fpr || $12 == fpr) { found = 1 } END { exit !found }' <<<"${status}" || { echo "::error::SHA256SUMS is not signed by the key '${GPG_FINGERPRINT}'."; exit 1; }
           sha256sum --check SHA256SUMS
 
       - name: Attach assets to the release
@@ -195,7 +196,10 @@ jobs:
           fi
 
           # A running Release Drafter sets its draft's tag back to its own guess.
-          for run in $(gh run list --workflow draft-release-notes.yml --json databaseId,status --jq '.[] | select(.status != "completed") | .databaseId' 2>/dev/null || true); do
+          runs="$(gh run list --workflow draft-release-notes.yml --json databaseId,status --jq '.[] | select(.status != "completed") | .databaseId')"
+          for run in ${runs}; do
+            # The watch exits non-zero when the drafter run fails, which still
+            # ends the wait.
             gh run watch "${run}" > /dev/null || true
           done
 
@@ -213,10 +217,17 @@ jobs:
             # already belongs to another release.
             draft=''
             for candidate in $(gh release list --json tagName,isDraft --jq '.[] | select(.isDraft) | .tagName'); do
-              if ! gh api "repos/${GH_REPO}/git/ref/tags/${candidate}" > /dev/null 2>&1; then
-                draft="${candidate}"
-                break
+              if ref_error="$(gh api "repos/${GH_REPO}/git/ref/tags/${candidate}" 2>&1 > /dev/null)"; then
+                continue
               fi
+
+              if [[ "${ref_error}" != *'HTTP 404'* ]]; then
+                echo "::error::Could not look up tag '${candidate}': ${ref_error}"
+                exit 1
+              fi
+
+              draft="${candidate}"
+              break
             done
 
             if [ -n "${draft}" ]; then

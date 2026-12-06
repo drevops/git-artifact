@@ -54,6 +54,8 @@ gpg --armor --output release-key.asc --export 1468C246213B865833BE4A605F86D116C8
 gpg --armor --export-secret-keys 1468C246213B865833BE4A605F86D116C8B22A96 | gh secret set GPG_PRIVATE_KEY --env release --repo drevops/git-artifact
 ```
 
+Then replace the expiry date on this page with the one that `gpg --list-keys 1468C246213B865833BE4A605F86D116C8B22A96` prints.
+
 To replace the key, update 3 places:
 
 1. Export the new key and the previous one together into `release-key.asc`, so the signatures of earlier releases still verify:
