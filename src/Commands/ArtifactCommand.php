@@ -599,7 +599,7 @@ class ArtifactCommand extends Command {
 
     $base ??= 'ssh';
 
-    $kex = new KeyExchange(KeyExchange::resolveBinary($base));
+    $kex = new KeyExchange(KeyExchange::resolveBinary($base), $this->sourceDir);
     $version = $kex->getVersion();
     $algorithms = $kex->getPostQuantumAlgorithms();
 

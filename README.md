@@ -304,7 +304,7 @@ Before the push, Git Artifact runs `ssh -Q kex` and keeps the algorithms your cl
 | `sntrup761x25519-sha512`             | 9.9 and later   |
 | `sntrup761x25519-sha512@openssh.com` | 8.5 and later   |
 
-Git Artifact passes the kept algorithms to `ssh` as `-o KexAlgorithms=...` through `GIT_SSH_COMMAND`. It appends the option to the SSH command you set in `GIT_SSH_COMMAND` or `core.sshCommand`, so your own options stay. `ssh` uses the first value it gets for an option, so your own `-o KexAlgorithms=...` takes precedence. `GIT_SSH` accepts no extra options, so when only `GIT_SSH` is set, the push runs without the requirement and prints a warning. Run with `-vvv` to log the client version and the algorithm list.
+Git Artifact passes the kept algorithms to `ssh` as `-o KexAlgorithms=...` through `GIT_SSH_COMMAND`. It also adds `-o ControlPath=none`, so the push opens its own connection instead of reusing a multiplexed one. It appends the option to the SSH command you set in `GIT_SSH_COMMAND` or `core.sshCommand`, so your own options stay. `ssh` uses the first value it gets for an option, so your own `-o KexAlgorithms=...` takes precedence. `GIT_SSH` accepts no extra options, so when only `GIT_SSH` is set, the push runs without the requirement and prints a warning. Run with `-vvv` to log the client version and the algorithm list.
 
 The push stops with an error in 2 cases:
 

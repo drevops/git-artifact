@@ -83,7 +83,7 @@ final class SshKeyExchangeTest extends FunctionalTestCase {
     $this->assertStringContainsString('SSH key exchange algorithms: mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', $output);
 
     $this->assertSame(['-V', '-Q kex'], $this->getSshProbes());
-    $this->assertSame(['-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com'], $this->getSshConnectionOptions());
+    $this->assertSame(['-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', '-o ControlPath=none'], $this->getSshConnectionOptions());
     $this->gitAssertFilesCommitted($this->dst, ['f1'], 'testbranch');
   }
 
@@ -93,7 +93,7 @@ final class SshKeyExchangeTest extends FunctionalTestCase {
     $output = $this->assertArtifactCommandSuccess(['remote' => $this->sshRemote]);
 
     $this->assertStringContainsString('SSH key exchange:      Post-quantum (sntrup761x25519-sha512@openssh.com)', $output);
-    $this->assertSame(['-o KexAlgorithms=sntrup761x25519-sha512@openssh.com'], $this->getSshConnectionOptions());
+    $this->assertSame(['-o KexAlgorithms=sntrup761x25519-sha512@openssh.com', '-o ControlPath=none'], $this->getSshConnectionOptions());
   }
 
   public function testExistingGitSshCommand(): void {
@@ -101,7 +101,7 @@ final class SshKeyExchangeTest extends FunctionalTestCase {
 
     $this->assertArtifactCommandSuccess(['remote' => $this->sshRemote]);
 
-    $this->assertSame(['-o ConnectTimeout=7', '-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com'], $this->getSshConnectionOptions());
+    $this->assertSame(['-o ConnectTimeout=7', '-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', '-o ControlPath=none'], $this->getSshConnectionOptions());
   }
 
   public function testExistingCoreSshCommand(): void {
@@ -109,7 +109,7 @@ final class SshKeyExchangeTest extends FunctionalTestCase {
 
     $this->assertArtifactCommandSuccess(['remote' => $this->sshRemote]);
 
-    $this->assertSame(['-o ConnectTimeout=9', '-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com'], $this->getSshConnectionOptions());
+    $this->assertSame(['-o ConnectTimeout=9', '-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', '-o ControlPath=none'], $this->getSshConnectionOptions());
   }
 
   public function testGitSshCommandTakesPrecedenceOverCoreSshCommand(): void {
@@ -118,7 +118,18 @@ final class SshKeyExchangeTest extends FunctionalTestCase {
 
     $this->assertArtifactCommandSuccess(['remote' => $this->sshRemote]);
 
-    $this->assertSame(['-o ConnectTimeout=7', '-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com'], $this->getSshConnectionOptions());
+    $this->assertSame(['-o ConnectTimeout=7', '-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', '-o ControlPath=none'], $this->getSshConnectionOptions());
+  }
+
+  public function testRelativeSshClientIsProbedFromSource(): void {
+    // Drop the fake client from PATH, so only the relative path reaches it.
+    $this->setEnv('PATH', (string) $this->envBackup['PATH']);
+    (new ArtifactGitRepository($this->src))->run('config', 'core.sshCommand', '../fake-ssh/ssh -o ConnectTimeout=9');
+
+    $this->assertArtifactCommandSuccess(['remote' => $this->sshRemote]);
+
+    $this->assertSame(['-V', '-Q kex'], $this->getSshProbes());
+    $this->assertSame(['-o ConnectTimeout=9', '-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', '-o ControlPath=none'], $this->getSshConnectionOptions());
   }
 
   public function testGitSshOnly(): void {

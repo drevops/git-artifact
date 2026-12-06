@@ -69,6 +69,14 @@ final class KeyExchangeTest extends UnitTestCase {
     $this->assertSame([3, 'out', 'err'], $result);
   }
 
+  public function testRunProcessCwd(): void {
+    $result = $this->callProtectedMethod(new KeyExchange('ssh', __DIR__), 'runProcess', [[PHP_BINARY, '-r', 'echo getcwd();']]);
+
+    $this->assertIsArray($result);
+    $this->assertIsString($result[1]);
+    $this->assertSame(realpath(__DIR__), realpath($result[1]));
+  }
+
   public function testMissingBinary(): void {
     $kex = new KeyExchange('non-existing-ssh-binary');
 
@@ -82,9 +90,10 @@ final class KeyExchangeTest extends UnitTestCase {
   }
 
   public static function dataProviderBuildCommand(): \Iterator {
-    yield 'plain ssh' => ['ssh', ['mlkem768x25519-sha256'], 'ssh -o KexAlgorithms=mlkem768x25519-sha256'];
-    yield 'multiple algorithms' => ['ssh', ['mlkem768x25519-sha256', 'sntrup761x25519-sha512'], 'ssh -o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512'];
-    yield 'existing options kept first' => ['ssh -i ~/.ssh/deploy -o KexAlgorithms=curve25519-sha256 ', ['mlkem768x25519-sha256'], 'ssh -i ~/.ssh/deploy -o KexAlgorithms=curve25519-sha256 -o KexAlgorithms=mlkem768x25519-sha256'];
+    yield 'plain ssh' => ['ssh', ['mlkem768x25519-sha256'], 'ssh -o KexAlgorithms=mlkem768x25519-sha256 -o ControlPath=none'];
+    yield 'multiple algorithms' => ['ssh', ['mlkem768x25519-sha256', 'sntrup761x25519-sha512'], 'ssh -o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512 -o ControlPath=none'];
+    yield 'existing options kept first' => ['ssh -i ~/.ssh/deploy -o KexAlgorithms=curve25519-sha256 ', ['mlkem768x25519-sha256'], 'ssh -i ~/.ssh/deploy -o KexAlgorithms=curve25519-sha256 -o KexAlgorithms=mlkem768x25519-sha256 -o ControlPath=none'];
+    yield 'existing control path kept first' => ['ssh -o ControlPath=~/.ssh/cm-%C', ['mlkem768x25519-sha256'], 'ssh -o ControlPath=~/.ssh/cm-%C -o KexAlgorithms=mlkem768x25519-sha256 -o ControlPath=none'];
   }
 
   #[DataProvider('dataProviderResolveBinary')]
@@ -100,6 +109,10 @@ final class KeyExchangeTest extends UnitTestCase {
     yield 'wrapper' => ['my-ssh-wrapper --flag', 'ssh'];
     yield 'env prefix' => ['env FOO=1 ssh', 'ssh'];
     yield 'empty' => ['', 'ssh'];
+    yield 'double-quoted' => ['"/opt/open ssh/bin/ssh" -i key', '/opt/open ssh/bin/ssh'];
+    yield 'single-quoted' => ["'/opt/openssh/bin/ssh' -i key", '/opt/openssh/bin/ssh'];
+    yield 'quoted wrapper' => ['"/opt/bin/my-ssh" -i key', 'ssh'];
+    yield 'relative' => ['../tools/ssh -i key', '../tools/ssh'];
   }
 
   #[DataProvider('dataProviderExtractServerOffer')]

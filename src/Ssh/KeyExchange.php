@@ -25,8 +25,11 @@ class KeyExchange {
    *
    * @param string $binary
    *   The SSH client binary to probe.
+   * @param string|null $cwd
+   *   The directory to run the probes in, so a relative binary path resolves
+   *   the same way it does for git. NULL uses the current directory.
    */
-  public function __construct(protected string $binary = 'ssh') {
+  public function __construct(protected string $binary = 'ssh', protected ?string $cwd = NULL) {
   }
 
   /**
@@ -66,8 +69,10 @@ class KeyExchange {
   /**
    * Build an SSH command that restricts the key exchange algorithms.
    *
-   * SSH uses the first value it receives for an option, so a KexAlgorithms
-   * option already present in the base command takes precedence.
+   * SSH uses the first value it receives for an option, so a KexAlgorithms or
+   * ControlPath option already present in the base command takes precedence.
+   * ControlPath=none stops the push from reusing a multiplexed connection
+   * that negotiated a different key exchange.
    *
    * @param string $base
    *   The SSH command to extend.
@@ -75,24 +80,26 @@ class KeyExchange {
    *   Key exchange algorithms to allow.
    *
    * @return string
-   *   The SSH command with the KexAlgorithms option appended.
+   *   The SSH command with the KexAlgorithms and ControlPath options appended.
    */
   public static function buildCommand(string $base, array $algorithms): string {
-    return sprintf('%s -o KexAlgorithms=%s', trim($base), implode(',', $algorithms));
+    return sprintf('%s -o KexAlgorithms=%s -o ControlPath=none', trim($base), implode(',', $algorithms));
   }
 
   /**
    * Resolve the SSH client binary used by an SSH command.
    *
    * @param string $command
-   *   The SSH command, e.g. "/opt/openssh/bin/ssh -i key".
+   *   The SSH command, e.g. "/opt/openssh/bin/ssh -i key". The first word may
+   *   be wrapped in single or double quotes.
    *
    * @return string
    *   The first word of the command when it is an "ssh" binary, otherwise
    *   "ssh".
    */
   public static function resolveBinary(string $command): string {
-    $binary = (string) strtok(trim($command), " \t");
+    preg_match('/^\s*(?:"([^"]*)"|\'([^\']*)\'|(\S+))/', $command, $matches);
+    $binary = ($matches[1] ?? '') . ($matches[2] ?? '') . ($matches[3] ?? '');
 
     return basename($binary) === 'ssh' ? $binary : 'ssh';
   }
@@ -125,7 +132,7 @@ class KeyExchange {
    *   The exit code, the output and the error output.
    */
   protected function runProcess(array $command): array {
-    $process = new Process($command);
+    $process = new Process($command, $this->cwd);
     $process->run();
 
     return [(int) $process->getExitCode(), $process->getOutput(), $process->getErrorOutput()];
