@@ -1,6 +1,8 @@
 name: Test Docker
 
 on:
+  schedule:
+    - cron: '23 4 * * *'
   push:
     branches:
       - main
@@ -9,15 +11,8 @@ on:
       - main
       - 'feature/**'
   workflow_dispatch:
-    inputs:
-      enable_terminal:
-        type: boolean
-        description: 'Enable terminal session.'
-        required: false
-        default: false
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
@@ -27,6 +22,9 @@ jobs:
   test-docker:
     name: Docker
     runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout code
@@ -89,18 +87,14 @@ jobs:
           # Assert the file landed on the destination branch.
           git -C "${dst}" show artifact:file.txt | grep -q "artifact content"
 
-      - name: Setup upterm session
-        if: ${{ !cancelled() && github.event.inputs.enable_terminal == 'true' }}
-        uses: owenthereal/action-upterm@6c2d60e09009f59cb4c45c88767c78701f14d121 # v2
-        timeout-minutes: 30
-        with:
-          limit-access-to-actor: true
-
   push-canary-to-registry:
     name: Docker canary
     needs: test-docker
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout code

@@ -27,7 +27,7 @@ WORKDIR /app
 
 COPY composer.json composer.lock /app/
 
-RUN COMPOSER_MEMORY_LIMIT=-1 composer install -n --ansi --prefer-dist --optimize-autoloader
+RUN COMPOSER_MEMORY_LIMIT=-1 composer install -n --ansi --prefer-dist --optimize-autoloader --no-scripts
 
 COPY . /app
 
