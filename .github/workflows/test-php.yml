@@ -60,11 +60,13 @@ jobs:
           git config --global user.name "${{ secrets.DEPLOY_USER_NAME }}"
           git config --global user.email "${{ secrets.DEPLOY_USER_EMAIL }}"
 
+      # The lowest set is resolved only for this job and never committed, and
+      # a constraint floor can be a release still inside the cooldown period.
       - name: Install dependencies
         shell: bash
         run: |
           if [[ "${{ matrix.deps }}" == "lowest" ]]; then
-            composer update --no-scripts --prefer-lowest --prefer-stable ${{ (matrix.php-versions == '8.5' || matrix.php-versions == '8.6') && '--ignore-platform-req=php+' || '' }}
+            composer update --no-scripts --no-cooldown --prefer-lowest --prefer-stable ${{ (matrix.php-versions == '8.5' || matrix.php-versions == '8.6') && '--ignore-platform-req=php+' || '' }}
           else
             composer install --no-scripts ${{ (matrix.php-versions == '8.5' || matrix.php-versions == '8.6') && '--ignore-platform-req=php+' || '' }}
           fi
