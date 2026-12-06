@@ -35,15 +35,16 @@ class KeyExchange {
   /**
    * Get the post-quantum algorithms supported by the SSH client.
    *
-   * @return list<string>
-   *   Supported algorithms in the order of POST_QUANTUM_ALGORITHMS, or an
-   *   empty list when the client supports none or cannot be queried.
+   * @return list<string>|null
+   *   Supported algorithms in the order of POST_QUANTUM_ALGORITHMS, an empty
+   *   list when the client supports none, or NULL when the binary does not
+   *   answer "-Q kex".
    */
-  public function getPostQuantumAlgorithms(): array {
+  public function getPostQuantumAlgorithms(): ?array {
     [$exit_code, $output] = $this->runProcess([$this->binary, '-Q', 'kex']);
 
     if ($exit_code !== 0) {
-      return [];
+      return NULL;
     }
 
     $supported = array_map(trim(...), explode("\n", $output));
@@ -94,14 +95,13 @@ class KeyExchange {
    *   be wrapped in single or double quotes.
    *
    * @return string
-   *   The first word of the command when it is an "ssh" binary, otherwise
-   *   "ssh".
+   *   The first word of the command, or "ssh" when the command is empty.
    */
   public static function resolveBinary(string $command): string {
     preg_match('/^\s*(?:"([^"]*)"|\'([^\']*)\'|(\S+))/', $command, $matches);
     $binary = ($matches[1] ?? '') . ($matches[2] ?? '') . ($matches[3] ?? '');
 
-    return basename($binary) === 'ssh' ? $binary : 'ssh';
+    return $binary === '' ? 'ssh' : $binary;
   }
 
   /**

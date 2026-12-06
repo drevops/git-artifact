@@ -82,7 +82,7 @@ final class SshKeyExchangeTest extends FunctionalTestCase {
     $this->assertStringContainsString('SSH client version: OpenSSH_fake', $output);
     $this->assertStringContainsString('SSH key exchange algorithms: mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', $output);
 
-    $this->assertSame(['-V', '-Q kex'], $this->getSshProbes());
+    $this->assertSame(['-Q kex', '-V'], $this->getSshProbes());
     $this->assertSame(['-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', '-o ControlPath=none'], $this->getSshConnectionOptions());
     $this->gitAssertFilesCommitted($this->dst, ['f1'], 'testbranch');
   }
@@ -128,8 +128,64 @@ final class SshKeyExchangeTest extends FunctionalTestCase {
 
     $this->assertArtifactCommandSuccess(['remote' => $this->sshRemote]);
 
-    $this->assertSame(['-V', '-Q kex'], $this->getSshProbes());
+    $this->assertSame(['-Q kex', '-V'], $this->getSshProbes());
     $this->assertSame(['-o ConnectTimeout=9', '-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', '-o ControlPath=none'], $this->getSshConnectionOptions());
+  }
+
+  public function testClientWithAnotherName(): void {
+    $this->fs->copy($this->sshDir . DIRECTORY_SEPARATOR . 'ssh', $this->sshDir . DIRECTORY_SEPARATOR . 'pq-client');
+    $this->fs->chmod($this->sshDir . DIRECTORY_SEPARATOR . 'pq-client', 0755);
+    // Drop the fake "ssh" from PATH, so the probe has to use "pq-client".
+    $this->setEnv('PATH', (string) $this->envBackup['PATH']);
+    $this->setEnv('GIT_SSH_COMMAND', $this->sshDir . DIRECTORY_SEPARATOR . 'pq-client -o ConnectTimeout=7');
+
+    $this->assertArtifactCommandSuccess(['remote' => $this->sshRemote]);
+
+    $this->assertSame(['-Q kex', '-V'], $this->getSshProbes());
+    $this->assertContains('-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', $this->getSshConnectionOptions());
+  }
+
+  public function testWrapperFallsBackToSsh(): void {
+    $this->setEnv('GIT_SSH_COMMAND', 'env ssh -o ConnectTimeout=7');
+
+    $output = $this->assertArtifactCommandSuccess(['remote' => $this->sshRemote, '--log' => $this->fixtureDir . DIRECTORY_SEPARATOR . 'artifact.log']);
+
+    $this->assertStringContainsString('Unable to query key exchange algorithms from "env"; querying "ssh" instead.', $output);
+    $this->assertStringContainsString('SSH key exchange:      Post-quantum (mlkem768x25519-sha256, sntrup761x25519-sha512, sntrup761x25519-sha512@openssh.com)', $output);
+    $this->assertContains('-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', $this->getSshConnectionOptions());
+  }
+
+  public function testExistingKexAlgorithmsOption(): void {
+    $this->setEnv('GIT_SSH_COMMAND', 'ssh -o KexAlgorithms=curve25519-sha256');
+
+    $output = $this->assertArtifactCommandSuccess(['remote' => $this->sshRemote]);
+
+    $this->assertStringContainsString('SSH key exchange:      Set by the SSH command (KexAlgorithms option)', $output);
+    $this->assertSame(['-o KexAlgorithms=curve25519-sha256', '-o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com', '-o ControlPath=none'], $this->getSshConnectionOptions());
+  }
+
+  public function testDryRunSkipsRequirement(): void {
+    $this->setClientKex(self::CLIENT_KEX_CLASSICAL);
+
+    $output = $this->runArtifactCommand(['remote' => $this->sshRemote, '--dry-run' => TRUE, '--branch' => 'testbranch']);
+
+    $this->assertStringContainsString('Artifact packaged successfully.', $output);
+    $this->assertStringNotContainsString('SSH key exchange', $output);
+    $this->assertSame([], $this->getSshCalls());
+  }
+
+  public function testDryRunWithCleanupEnforcesRequirement(): void {
+    $this->setClientKex(self::CLIENT_KEX_CLASSICAL);
+
+    $output = $this->runArtifactCommand([
+      'remote' => $this->sshRemote,
+      '--dry-run' => TRUE,
+      '--cleanup-stale' => TRUE,
+      '--cleanup-pattern' => 'deployment/*',
+      '--branch' => 'testbranch',
+    ], TRUE);
+
+    $this->assertStringContainsString('does not support a post-quantum key exchange', $output);
   }
 
   public function testGitSshOnly(): void {
@@ -149,7 +205,7 @@ final class SshKeyExchangeTest extends FunctionalTestCase {
     $output = $this->assertArtifactCommandFailure(['remote' => $this->sshRemote]);
 
     $this->assertStringContainsString('The local SSH client "OpenSSH_fake" does not support a post-quantum key exchange. Upgrade to OpenSSH 8.5 or later, or use --allow-classical-kex to allow a classical key exchange.', $output);
-    $this->assertSame(['-V', '-Q kex'], $this->getSshProbes());
+    $this->assertSame(['-Q kex', '-V'], $this->getSshProbes());
     $this->gitAssertBranchesNotExist($this->dst, ['testbranch']);
     $this->gitAssertBranchesNotExist($this->src, ['testbranch-artifact']);
   }

@@ -573,9 +573,17 @@ class ArtifactCommand extends Command {
    * plain "ssh", and gets a KexAlgorithms option limited to the post-quantum
    * algorithms that the local client supports. A GIT_SSH program cannot take
    * extra options, so the requirement is not enforced for it.
+   *
+   * The first word of the SSH command is probed as the client. A wrapper that
+   * does not answer "-Q kex" falls back to probing "ssh" from PATH.
    */
   protected function configureKeyExchange(): void {
     if (!ArtifactGitRepository::isSshRemote($this->remoteUrl)) {
+      return;
+    }
+
+    // A dry run without stale cleanup never contacts the remote.
+    if ($this->isDryRun && !$this->cleanupStale) {
       return;
     }
 
@@ -599,21 +607,31 @@ class ArtifactCommand extends Command {
 
     $base ??= 'ssh';
 
-    $kex = new KeyExchange(KeyExchange::resolveBinary($base), $this->sourceDir);
-    $version = $kex->getVersion();
+    $binary = KeyExchange::resolveBinary($base);
+    $kex = new KeyExchange($binary, $this->sourceDir);
     $algorithms = $kex->getPostQuantumAlgorithms();
 
+    if ($algorithms === NULL && $binary !== 'ssh') {
+      $this->logger->debug(sprintf('Unable to query key exchange algorithms from "%s"; querying "ssh" instead.', $binary));
+      $kex = new KeyExchange('ssh', $this->sourceDir);
+      $algorithms = $kex->getPostQuantumAlgorithms();
+    }
+
+    $version = $kex->getVersion();
     $this->logger->debug(sprintf('SSH client version: %s', $version));
 
-    if ($algorithms === []) {
+    if ($algorithms === NULL || $algorithms === []) {
       throw new \RuntimeException(sprintf('The local SSH client "%s" does not support a post-quantum key exchange. Upgrade to OpenSSH 8.5 or later, or use --allow-classical-kex to allow a classical key exchange.', $version));
     }
 
     $this->logger->debug(sprintf('SSH key exchange algorithms: %s', implode(',', $algorithms)));
 
     $this->kexAlgorithms = $algorithms;
-    $this->kexSummary = sprintf('Post-quantum (%s)', implode(', ', $algorithms));
     $this->repo->setSshCommand(KeyExchange::buildCommand($base, $algorithms));
+
+    // SSH uses the first KexAlgorithms value, so one already in the command
+    // replaces the post-quantum list.
+    $this->kexSummary = preg_match('/kexalgorithms/i', $base) ? 'Set by the SSH command (KexAlgorithms option)' : sprintf('Post-quantum (%s)', implode(', ', $algorithms));
   }
 
   /**

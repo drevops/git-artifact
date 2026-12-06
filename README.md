@@ -294,9 +294,9 @@ fully-configured [example in the Vortex project](https://github.com/drevops/vort
 
 ## 🔐 Post-quantum SSH key exchange
 
-Git Artifact requires a post-quantum key exchange for every push to an SSH remote, such as `git@github.com:yourorg/your-repo-destination.git` or `ssh://git@github.com/yourorg/your-repo-destination.git`. An attacker can record a deploy that uses a classical key exchange today and decrypt it after quantum computers can break it. Local paths and `https://` remotes connect as usual.
+Git Artifact requires a post-quantum key exchange for every push to an SSH remote, such as `git@github.com:yourorg/your-repo-destination.git` or `ssh://git@github.com/yourorg/your-repo-destination.git`. An attacker can record a deploy that uses a classical key exchange today and decrypt it after quantum computers can break it. Local paths and `https://` remotes connect as usual. A `--dry-run` without `--cleanup-stale` doesn't contact the remote, so it skips the requirement.
 
-Before the push, Git Artifact runs `ssh -Q kex` and keeps the algorithms your client supports from this list, in this order:
+Before the push, Git Artifact runs `-Q kex` on the first word of your SSH command, which is `ssh` by default. When that program doesn't answer, as with a wrapper such as `env`, Git Artifact runs `ssh -Q kex` instead. It keeps the algorithms your client supports from this list, in this order:
 
 | Algorithm                            | OpenSSH version |
 |--------------------------------------|-----------------|

@@ -97,6 +97,13 @@ final class ArtifactGitRepositoryTest extends UnitTestCase {
   public static function dataProviderIsSshRemote(): \Iterator {
     yield 'scp-style' => ['git@github.com:user/repo.git', TRUE];
     yield 'scp-style acquia' => ['site@svn-1234.prod.hosting.acquia.com:site.git', TRUE];
+    yield 'scp-style without user' => ['host:repo.git', TRUE];
+    yield 'scp-style host named git' => ['git:repo.git', TRUE];
+    yield 'scp-style host named https' => ['https:repo.git', TRUE];
+    yield 'scp-style absolute path' => ['host:/srv/repo.git', TRUE];
+    yield 'relative path with colon' => ['./host:repo.git', FALSE];
+    yield 'leading colon' => [':repo.git', FALSE];
+    yield 'no colon' => ['repo.git', FALSE];
     yield 'ssh scheme' => ['ssh://git@github.com/user/repo.git', TRUE];
     yield 'ssh scheme with port' => ['ssh://codeserver.dev.1234@codeserver.dev.1234.drush.in:2222/~/repository.git', TRUE];
     yield 'ssh scheme uppercase' => ['SSH://git@github.com/user/repo.git', TRUE];

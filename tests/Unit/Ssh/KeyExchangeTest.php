@@ -15,7 +15,7 @@ final class KeyExchangeTest extends UnitTestCase {
 
   #[AllowMockObjectsWithoutExpectations]
   #[DataProvider('dataProviderGetPostQuantumAlgorithms')]
-  public function testGetPostQuantumAlgorithms(int $exit_code, string $output, string $error_output, array $expected): void {
+  public function testGetPostQuantumAlgorithms(int $exit_code, string $output, string $error_output, ?array $expected): void {
     $commands = [];
     $kex = $this->createKeyExchange('/opt/bin/ssh', [$exit_code, $output, $error_output], $commands);
 
@@ -42,7 +42,7 @@ final class KeyExchangeTest extends UnitTestCase {
     ];
     yield 'probe failure' => [
       127, "mlkem768x25519-sha256\n", 'ssh: command not found',
-      [],
+      NULL,
     ];
   }
 
@@ -81,7 +81,7 @@ final class KeyExchangeTest extends UnitTestCase {
     $kex = new KeyExchange('non-existing-ssh-binary');
 
     $this->assertSame('unknown', $kex->getVersion());
-    $this->assertSame([], $kex->getPostQuantumAlgorithms());
+    $this->assertNull($kex->getPostQuantumAlgorithms());
   }
 
   #[DataProvider('dataProviderBuildCommand')]
@@ -106,12 +106,14 @@ final class KeyExchangeTest extends UnitTestCase {
     yield 'ssh with options' => ['ssh -i key', 'ssh'];
     yield 'absolute ssh' => ['/opt/openssh/bin/ssh -i key', '/opt/openssh/bin/ssh'];
     yield 'leading whitespace' => ['  /usr/bin/ssh', '/usr/bin/ssh'];
-    yield 'wrapper' => ['my-ssh-wrapper --flag', 'ssh'];
-    yield 'env prefix' => ['env FOO=1 ssh', 'ssh'];
+    yield 'wrapper' => ['my-ssh-wrapper --flag', 'my-ssh-wrapper'];
+    yield 'env prefix' => ['env FOO=1 ssh', 'env'];
     yield 'empty' => ['', 'ssh'];
     yield 'double-quoted' => ['"/opt/open ssh/bin/ssh" -i key', '/opt/open ssh/bin/ssh'];
     yield 'single-quoted' => ["'/opt/openssh/bin/ssh' -i key", '/opt/openssh/bin/ssh'];
-    yield 'quoted wrapper' => ['"/opt/bin/my-ssh" -i key', 'ssh'];
+    yield 'quoted client' => ['"/opt/bin/my-ssh" -i key', '/opt/bin/my-ssh'];
+    yield 'client with another name' => ['/opt/pq-client', '/opt/pq-client'];
+    yield 'whitespace only' => ['   ', 'ssh'];
     yield 'relative' => ['../tools/ssh -i key', '../tools/ssh'];
   }
 

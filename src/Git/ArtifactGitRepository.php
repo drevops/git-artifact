@@ -556,14 +556,25 @@ class ArtifactGitRepository extends GitRepository {
    *
    * @return bool
    *   TRUE for "ssh://", "git+ssh://", "ssh+git://" and scp-style
-   *   "user@host:path" URLs that are not existing local paths.
+   *   "[user@]host:path" URLs that are not existing local paths. Like git, a
+   *   URL without "://" is scp-style when a colon comes before any slash.
    */
   public static function isSshRemote(string $url): bool {
-    if ((new Filesystem())->exists($url)) {
+    if ($url === '' || (new Filesystem())->exists($url)) {
       return FALSE;
     }
 
-    return (bool) preg_match('/^(?:(?:git\+)?ssh(?:\+git)?:\/\/|[^\/:@\s]+@[^\/:\s]+:)/i', $url);
+    if (preg_match('/^(?:git\+)?ssh(?:\+git)?:\/\//i', $url)) {
+      return TRUE;
+    }
+
+    if (str_contains($url, '://')) {
+      return FALSE;
+    }
+
+    $colon = strpos($url, ':');
+
+    return $colon !== FALSE && $colon > 0 && !str_contains(substr($url, 0, $colon), '/');
   }
 
   /**
