@@ -23,7 +23,8 @@ The `Draft release notes` workflow keeps a draft release, with notes for every p
 
 To verify the assets, follow [`SECURITY.md`](SECURITY.md).
 
-`Release PHP` runs in 2 jobs. The `build` job builds, checksums and attests the assets, and it never reads a secret. The `publish` job signs the `.sha256` file, attaches the assets to the draft release and publishes it.
+`Release PHP` runs in 2 jobs. The `build` job builds, checksums and attests the assets, and it never reads a secret. The `publish` job signs the `.sha256` file and attaches the assets to the draft release. It downloads the attached assets, compares them byte for byte with the built ones and publishes the release.
+
 ### Docker image
 
 `Release Docker` pushes the `drevops/git-artifact` image to Docker Hub for `linux/amd64` and `linux/arm64`, tagged with the version and `latest`. The image carries build provenance, a software bill of materials (SBOM) and a build attestation.
@@ -125,7 +126,7 @@ To release a version:
 
 3. On the **Actions** tab, open the `Release PHP` and `Release Docker` runs for the tag. Confirm that both runs pass and that the release lists every asset in [PHP release assets](#php-release-assets). Re-run a canceled or failed run from the same tab.
 
-To release a pre-release, tag a version with a suffix, such as `1.2.3-rc.1`. `Release PHP` marks its GitHub release as a pre-release.
+To release a pre-release, tag a version with a suffix, such as `1.2.3-rc.1`. `Release PHP` creates a separate GitHub release with generated notes and marks it as a pre-release. The draft keeps its notes for the final release.
 
 ## Change the release process
 

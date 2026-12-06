@@ -12,6 +12,7 @@ jobs:
   build:
     name: Build PHP release
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     permissions:
       contents: read
@@ -114,6 +115,7 @@ jobs:
     name: Publish PHP release
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     # The signing key is a secret of this environment, so its protection rules
     # apply before the job can read the key.
@@ -195,11 +197,11 @@ jobs:
           fi
 
           # A running Release Drafter sets its draft's tag back to its own guess.
-          runs="$(gh run list --workflow draft-release-notes.yml --json databaseId,status --jq '.[] | select(.status != "completed") | .databaseId')"
+          runs="$(gh run list --workflow draft-release-notes.yml --commit "${GITHUB_SHA}" --json databaseId,status --jq '.[] | select(.status != "completed") | .databaseId')"
           for run in ${runs}; do
-            # The watch exits non-zero when the drafter run fails, which still
-            # ends the wait.
-            gh run watch "${run}" > /dev/null || true
+            # A run that GitHub never starts stays queued, so the wait is
+            # bounded. The timeout exits non-zero, which still ends the wait.
+            timeout 600 gh run watch "${run}" > /dev/null || true
           done
 
           state="$(gh release view "${TAG}" --json isDraft --jq 'if .isDraft then "draft" else "published" end' || echo 'none')"
@@ -214,8 +216,14 @@ jobs:
             # Release Drafter names its draft after the version it guesses,
             # which can differ from the pushed tag. A draft whose tag exists
             # already belongs to another release.
+            candidates=''
+            # A prerelease leaves the draft and its notes to the final release.
+            if [[ "${TAG}" != *-* ]]; then
+              candidates="$(gh release list --json tagName,isDraft --jq '.[] | select(.isDraft) | .tagName')"
+            fi
+
             draft=''
-            for candidate in $(gh release list --json tagName,isDraft --jq '.[] | select(.isDraft) | .tagName'); do
+            for candidate in ${candidates}; do
               if ref_error="$(gh api "repos/${GH_REPO}/git/ref/tags/${candidate}" 2>&1 > /dev/null)"; then
                 continue
               fi
@@ -231,15 +239,22 @@ jobs:
 
             if [ -n "${draft}" ]; then
               gh release edit "${draft}" --tag "${TAG}" --title "${TAG}"
-              notes="$(gh release view "${TAG}" --json body --jq .body)"
-              printf '%s\n' "${notes//...${draft}/...${TAG}}" > "${RUNNER_TEMP}/notes.md"
-              gh release edit "${TAG}" --notes-file "${RUNNER_TEMP}/notes.md"
             else
-              gh release create "${TAG}" --title "${TAG}" --generate-notes --draft --verify-tag
+              # Release Drafter adopts only drafts that aren't prereleases, so
+              # it leaves a prerelease draft alone.
+              prerelease='false'
+              if [[ "${TAG}" == *-* ]]; then
+                prerelease='true'
+              fi
+
+              gh release create "${TAG}" --title "${TAG}" --generate-notes --draft --prerelease="${prerelease}" --verify-tag
             fi
           fi
 
           gh release upload "${TAG}" .release/* --clobber
+
+          gh release download "${TAG}" --dir "${RUNNER_TEMP}/uploaded"
+          diff --recursive .release "${RUNNER_TEMP}/uploaded"
 
       - name: Publish the release
         env:
@@ -274,4 +289,10 @@ jobs:
             fi
           fi
 
-          gh release edit "${TAG}" --draft=false --prerelease="${prerelease}" --latest="${latest}" --verify-tag
+          # Release Drafter ends the compare link with its guessed version and
+          # rewrites the notes on every run, so the link is fixed in the same
+          # edit that publishes the release.
+          notes="$(gh release view "${TAG}" --json body --jq .body)"
+          printf '%s\n' "${notes}" | sed -E "s#(github\.com/${GH_REPO}/compare/[^ )]+\.\.\.)[^ )]+#\1${TAG}#" > "${RUNNER_TEMP}/notes.md"
+
+          gh release edit "${TAG}" --notes-file "${RUNNER_TEMP}/notes.md" --draft=false --prerelease="${prerelease}" --latest="${latest}" --verify-tag

@@ -11,7 +11,7 @@
 [![GitHub Pull Requests](https://img.shields.io/github/issues-pr/drevops/git-artifact.svg)](https://github.com/drevops/git-artifact/pulls)
 ![GitHub release (latest by date)](https://img.shields.io/github/v/release/drevops/git-artifact)
 [![codecov](https://codecov.io/gh/drevops/git-artifact/branch/main/graph/badge.svg?token=QNBXCIBK5J)](https://codecov.io/gh/drevops/git-artifact)
-[![Total Downloads](https://poser.pugx.org/drevops/behat-screenshot/downloads)](https://packagist.org/packages/drevops/git-artifact)
+[![Total Downloads](https://poser.pugx.org/drevops/git-artifact/downloads)](https://packagist.org/packages/drevops/git-artifact)
 [![Docker Pulls](https://img.shields.io/docker/pulls/drevops/git-artifact?logo=docker)](https://hub.docker.com/r/drevops/git-artifact)
 ![amd64](https://img.shields.io/badge/arch-linux%2Famd64-brightgreen)
 ![arm64](https://img.shields.io/badge/arch-linux%2Farm64-brightgreen)
@@ -21,6 +21,7 @@
 [![Test PHP](https://github.com/drevops/git-artifact/actions/workflows/test-php.yml/badge.svg)](https://github.com/drevops/git-artifact/actions/workflows/test-php.yml)
 [![Test Docker](https://github.com/drevops/git-artifact/actions/workflows/test-docker.yml/badge.svg)](https://github.com/drevops/git-artifact/actions/workflows/test-docker.yml)
 [![CircleCI](https://circleci.com/gh/drevops/git-artifact.svg?style=shield)](https://circleci.com/gh/drevops/git-artifact)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/drevops/git-artifact/badge)](https://scorecard.dev/viewer/?uri=github.com/drevops/git-artifact)
 
 [![Vortex Ecosystem](https://img.shields.io/badge/%F0%9F%8C%80-Vortex%20Ecosystem-2C5A68?style=for-the-badge&labelColor=65ACBC)](https://github.com/drevops/vortex)
 </div>
@@ -345,6 +346,14 @@ Available tokens:
 - `[safebranch]` - current branch in the source repository with with all non-alphanumeric characters replaced with `-` and lowercased.
 - `[tags:DELIMITER]` - tags from the latest commit in the source repository
   separated by a `DELIMITER`. `DELIMITER` defaults to `-`.
+
+## 🔒 Security
+
+Git Artifact pushes with the credentials that `git` already has, such as an SSH agent or a credential helper. It stores no credentials. It passes every option value to `git` as a separate escaped argument.
+
+Packaging changes the working tree of the source repository. Git Artifact deletes nested `.git` directories and the tracked files that the `.gitignore` ignores. It then commits every remaining file, untracked files included. Run it on a CI checkout, and list secrets such as `.env` files in the `.gitignore` that packaging uses.
+
+To report a vulnerability, follow [`SECURITY.md`](SECURITY.md).
 
 ## Maintenance
 
