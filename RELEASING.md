@@ -17,15 +17,13 @@ The `Draft release notes` workflow keeps a draft release, with notes for every p
 | Asset | Content |
 |---|---|
 | `git-artifact` | The PHAR |
-| `SHA256SUMS` | The SHA-256 checksum of `git-artifact` |
-| `SHA256SUMS.asc` | The GPG signature of `SHA256SUMS` |
-| `git-artifact-php-TAG.sha256` | The SHA-256 checksums of `git-artifact` and `SHA256SUMS` |
-| `git-artifact-php-TAG.intoto.jsonl` | The build attestation of `git-artifact`, `SHA256SUMS` and `git-artifact-php-TAG.sha256` |
+| `git-artifact-php-TAG.sha256` | The SHA-256 checksum of `git-artifact` |
+| `git-artifact-php-TAG.sha256.asc` | The GPG signature of `git-artifact-php-TAG.sha256` |
+| `git-artifact-php-TAG.intoto.jsonl` | The build attestation of `git-artifact` and `git-artifact-php-TAG.sha256` |
 
 To verify the assets, follow [`SECURITY.md`](SECURITY.md).
 
-`Release PHP` runs in 2 jobs. The `build` job builds, checksums and attests the assets, and it never reads a secret. The `publish` job signs `SHA256SUMS`, attaches the assets to the draft release and publishes it.
-
+`Release PHP` runs in 2 jobs. The `build` job builds, checksums and attests the assets, and it never reads a secret. The `publish` job signs the `.sha256` file, attaches the assets to the draft release and publishes it.
 ### Docker image
 
 `Release Docker` pushes the `drevops/git-artifact` image to Docker Hub for `linux/amd64` and `linux/arm64`, tagged with the version and `latest`. The image carries build provenance, a software bill of materials (SBOM) and a build attestation.
@@ -40,37 +38,74 @@ To publish to another image name, set the `DOCKER_IMAGE` repository variable on 
 
 ## Release signing
 
-The `publish` job signs `SHA256SUMS` with the `Git Artifact Release Signing` key. It reads the private key from the `GPG_PRIVATE_KEY` secret, plus `GPG_PASSPHRASE` when the key has one. Both secrets live in the `release` environment.
+The `publish` job signs `git-artifact-php-TAG.sha256` with the `Git Artifact Release Signing` key, fingerprint `1468 C246 213B 8658 33BE  4A60 5F86 D116 C8B2 2A96`. The public half of the key lives on [keys.openpgp.org](https://keys.openpgp.org) under the signing address `alex+git-artifact@drevops.com`. The job and verifiers fetch the key from there by that address.
 
-The job then checks the signature against `release-key.asc` and the fingerprint pinned in `GPG_FINGERPRINT` in `release-php.yml`. `release-key.asc` in the repository root is the public half of the key, so the signature must verify against the key that users download.
+keys.openpgp.org publishes an address on a key only after the address owner confirms it from that mailbox. A verifier who fetches the key by the address gets the key the maintainer confirmed. Someone who changes the repository's secrets can't replace that key without access to the mailbox.
 
-The key has the fingerprint `1468 C246 213B 8658 33BE  4A60 5F86 D116 C8B2 2A96` and expires on 2028-11-09.
+The job reads these secrets from the `release` environment:
 
-To extend the key before it expires, run the following commands. The fingerprint stays the same, so only `release-key.asc` and the `GPG_PRIVATE_KEY` secret change:
+| Secret | Content |
+|---|---|
+| `GPG_PRIVATE_KEY` | The private key, exported on its own |
+| `GPG_PASSPHRASE` | The key's passphrase, when it has one |
+| `RELEASE_GPG_KEY_EMAIL` | The signing address |
+
+The job stops unless `GPG_PRIVATE_KEY` holds exactly 1 key and keys.openpgp.org has confirmed that key for `RELEASE_GPG_KEY_EMAIL`. After signing, it checks the signature with `gpgv` against the keyserver copy only.
+
+### Set up signing
+
+Run these steps on a machine that holds the private key. They add the signing address to the key, publish the key and store the secrets:
+
+1. Add the signing address to the key. The fingerprint stays the same:
+
+   ```bash
+   gpg --quick-add-uid 1468C246213B865833BE4A605F86D116C8B22A96 "Git Artifact Release Signing <alex+git-artifact@drevops.com>"
+   ```
+
+2. Upload the public key to keys.openpgp.org:
+
+   ```bash
+   gpg --export 1468C246213B865833BE4A605F86D116C8B22A96 | curl -T - https://keys.openpgp.org
+   ```
+
+3. Open the link that the upload prints, and request verification of `alex+git-artifact@drevops.com`. Confirm it from the email that keys.openpgp.org sends.
+4. Confirm that keys.openpgp.org returns the key for the address:
+
+   ```bash
+   curl -fsSL https://keys.openpgp.org/vks/v1/by-email/alex%2Bgit-artifact%40drevops.com | gpg --show-keys
+   ```
+
+   The output shows the fingerprint `1468C246213B865833BE4A605F86D116C8B22A96`.
+
+5. Store the key and the signing address in the `release` environment. The second command prompts for the address:
+
+   ```bash
+   gpg --armor --export-secret-keys 1468C246213B865833BE4A605F86D116C8B22A96 | gh secret set GPG_PRIVATE_KEY --env release --repo drevops/git-artifact
+   gh secret set RELEASE_GPG_KEY_EMAIL --env release --repo drevops/git-artifact
+   ```
+
+### Extend or replace the key
+
+The key expires on 2028-11-09. To extend it, run the following command, then repeat steps 2 and 5 of [Set up signing](#set-up-signing):
 
 ```bash
 gpg --quick-set-expire 1468C246213B865833BE4A605F86D116C8B22A96 2y
-gpg --armor --output release-key.asc --export 1468C246213B865833BE4A605F86D116C8B22A96
-gpg --armor --export-secret-keys 1468C246213B865833BE4A605F86D116C8B22A96 | gh secret set GPG_PRIVATE_KEY --env release --repo drevops/git-artifact
 ```
 
 Then replace the expiry date on this page with the one that `gpg --list-keys 1468C246213B865833BE4A605F86D116C8B22A96` prints.
 
-To replace the key, update 3 places:
+To replace the key:
 
-1. Export the new key and the previous one together into `release-key.asc`, so the signatures of earlier releases still verify:
+1. Create a key for the signing address. `gpg` asks for a passphrase and prints the new fingerprint:
 
    ```bash
-   gpg --armor --output release-key.asc --export NEW_FINGERPRINT 1468C246213B865833BE4A605F86D116C8B22A96
+   gpg --quick-generate-key "Git Artifact Release Signing <alex+git-artifact@drevops.com>" ed25519 sign 2y
    ```
 
-   `NEW_FINGERPRINT` is the fingerprint of the new key.
-
-2. Set `GPG_FINGERPRINT` in `release-php.yml` to the new fingerprint, and list both fingerprints in [Verify a PHP release asset](SECURITY.md#verify-a-php-release-asset) in `SECURITY.md`.
-3. Store the new key in the `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` secrets of the `release` environment.
+2. Follow steps 2-5 of [Set up signing](#set-up-signing) with the new fingerprint, and store the new passphrase in `GPG_PASSPHRASE`. keys.openpgp.org links each address to 1 key, so confirming the address moves it to the new key.
+3. Replace the fingerprint on this page and in [`SECURITY.md`](SECURITY.md).
 
 To have a reviewer approve each release before the `publish` job reads the key, add **Required reviewers** to the `release` environment under **Settings > Environments**. If you limit the environment's deployment branches, allow the version tags.
-
 ## Release a version
 
 A release starts on your machine, with a version tag. Follow 2 rules for every release:

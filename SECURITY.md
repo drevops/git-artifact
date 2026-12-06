@@ -48,30 +48,19 @@ To verify a downloaded binary:
 
    To check it offline, download `git-artifact-php-TAG.intoto.jsonl` from the release and save the trust roots with `gh attestation trusted-root > trusted_root.jsonl` while still online. Then add `--bundle git-artifact-php-TAG.intoto.jsonl --custom-trusted-root trusted_root.jsonl`. Replace `TAG` with the release's tag.
 
-   Or check the signature and the checksum with GPG:
+   Or check the signature and the checksum with GPG. Download `git-artifact-php-TAG.sha256` and `git-artifact-php-TAG.sha256.asc` from the release, then run:
 
    ```bash
-   BASE=https://github.com/drevops/git-artifact/releases/latest/download
-   RAW=https://raw.githubusercontent.com/drevops/git-artifact/main
-
-   curl -fsSLO $BASE/SHA256SUMS
-   curl -fsSLO $BASE/SHA256SUMS.asc
-   curl -fsSLO $RAW/release-key.asc
-
-   gpg --show-keys --with-fingerprint release-key.asc
-   gpg --import release-key.asc
-   gpg --verify SHA256SUMS.asc SHA256SUMS
-   sha256sum -c SHA256SUMS    # macOS: shasum -a 256 -c SHA256SUMS
+   curl -fsSL https://keys.openpgp.org/vks/v1/by-email/alex%2Bgit-artifact%40drevops.com | gpg --dearmor > release-key.gpg
+   gpgv --keyring ./release-key.gpg git-artifact-php-TAG.sha256.asc git-artifact-php-TAG.sha256
+   sha256sum --check --ignore-missing git-artifact-php-TAG.sha256
    ```
 
-   Confirm that `gpg --verify` reports a good signature from the key with this fingerprint:
+   On macOS, run `shasum -a 256 --check --ignore-missing git-artifact-php-TAG.sha256` for the last command.
 
-   ```text
-   1468 C246 213B 8658 33BE  4A60 5F86 D116 C8B2 2A96
-   ```
+   keys.openpgp.org returns the key for `alex+git-artifact@drevops.com` only after the maintainer confirms that address, and `gpgv` trusts only the key in `release-key.gpg`. A signature by any other key fails. The key's fingerprint is `1468 C246 213B 8658 33BE  4A60 5F86 D116 C8B2 2A96`.
 
-   `gpg` also warns that the key isn't certified with a trusted signature. That warning is normal for a newly imported key, and the fingerprint match is the check that counts.
-
+   Releases up to 1.10.0 carry `SHA256SUMS` and `SHA256SUMS.asc` in place of the `.sha256` files. They're signed by the same key, so check them with `gpgv --keyring ./release-key.gpg SHA256SUMS.asc SHA256SUMS`.
 3. Make the verified binary executable:
 
    ```bash
