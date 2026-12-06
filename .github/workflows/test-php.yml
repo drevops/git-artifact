@@ -177,7 +177,7 @@ jobs:
           php-version: 8.4
 
       - name: Install dependencies
-        run: composer install --no-scripts
+        run: composer install --no-scripts --no-plugins
 
       - name: Build PHAR
         run: composer build
@@ -240,7 +240,7 @@ jobs:
           git config --global user.email "${DEPLOY_USER_EMAIL}"
 
       - name: Install dependencies
-        run: composer install --no-scripts
+        run: composer install --no-scripts --no-plugins
 
       # Test file will have a consistent name between deployments, but
       # the contents will be added to on each deployment to simulate
@@ -345,7 +345,7 @@ jobs:
           git config --global user.email "${DEPLOY_USER_EMAIL}"
 
       - name: Install dependencies
-        run: composer install --no-scripts
+        run: composer install --no-scripts --no-plugins
 
       # Test file will have a consistent name between deployments, but
       # the contents will be added to on each deployment to simulate

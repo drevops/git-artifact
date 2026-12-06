@@ -48,7 +48,7 @@ jobs:
           php-version: 8.4
 
       - name: Install dependencies
-        run: composer install --no-scripts
+        run: composer install --no-scripts --no-plugins
 
       - name: Set PHAR version
         run: |
