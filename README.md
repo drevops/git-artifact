@@ -22,6 +22,7 @@
 [![Test Docker](https://github.com/drevops/git-artifact/actions/workflows/test-docker.yml/badge.svg)](https://github.com/drevops/git-artifact/actions/workflows/test-docker.yml)
 [![CircleCI](https://circleci.com/gh/drevops/git-artifact.svg?style=shield)](https://circleci.com/gh/drevops/git-artifact)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/drevops/git-artifact/badge)](https://scorecard.dev/viewer/?uri=github.com/drevops/git-artifact)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17540/badge)](https://www.bestpractices.dev/projects/17540)
 
 [![Vortex Ecosystem](https://img.shields.io/badge/%F0%9F%8C%80-Vortex%20Ecosystem-2C5A68?style=for-the-badge&labelColor=65ACBC)](https://github.com/drevops/vortex)
 </div>
