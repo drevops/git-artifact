@@ -34,7 +34,7 @@ The container prints the `git-artifact` help.
 
 Report a bug or request a feature in [GitHub issues](https://github.com/drevops/git-artifact/issues). Report a vulnerability privately, as [`SECURITY.md`](SECURITY.md) describes.
 
-To submit a change, push it to a branch and open a pull request against `main`. Follow 2 rules for every pull request:
+To submit a change, push it to a branch of your fork and open a pull request against `main`. Follow 2 rules for every pull request:
 
 - Add tests with every new feature and every bug fix, in `tests/Unit` or `tests/Functional`.
 - Run `composer lint` and `composer test` until both pass.

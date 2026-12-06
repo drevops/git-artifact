@@ -24,6 +24,7 @@ The `Draft release notes` workflow keeps a draft release, with notes for every p
 To verify the assets, follow [`SECURITY.md`](SECURITY.md).
 
 `Release PHP` runs in 2 jobs. The `build` job builds, checksums and attests the assets, and it never reads a secret. The `publish` job signs the `.sha256` file and attaches the assets to the draft release. It downloads the attached assets, compares them byte for byte with the built ones and publishes the release.
+
 ### Docker image
 
 `Release Docker` pushes the `drevops/git-artifact` image to Docker Hub for `linux/amd64` and `linux/arm64`, tagged with the version and `latest`. The image carries build provenance, a software bill of materials (SBOM) and a build attestation.
