@@ -292,11 +292,40 @@ We encourage you to explore our continuously and automatically tested examples:
 See extended and
 fully-configured [example in the Vortex project](https://github.com/drevops/vortex/blob/develop/scripts/vortex/deploy-artifact.sh).
 
+## 🔐 Post-quantum SSH key exchange
+
+Git Artifact requires a post-quantum key exchange for every push to an SSH remote, such as `git@github.com:yourorg/your-repo-destination.git` or `ssh://git@github.com/yourorg/your-repo-destination.git`. An attacker can record a deploy that uses a classical key exchange today and decrypt it after quantum computers can break it. Local paths and `https://` remotes connect as usual.
+
+Before the push, Git Artifact runs `ssh -Q kex` and keeps the algorithms your client supports from this list, in this order:
+
+| Algorithm                            | OpenSSH version |
+|--------------------------------------|-----------------|
+| `mlkem768x25519-sha256`              | 9.9 and later   |
+| `sntrup761x25519-sha512`             | 9.9 and later   |
+| `sntrup761x25519-sha512@openssh.com` | 8.5 and later   |
+
+Git Artifact passes the kept algorithms to `ssh` as `-o KexAlgorithms=...` through `GIT_SSH_COMMAND`. It appends the option to the SSH command you set in `GIT_SSH_COMMAND` or `core.sshCommand`, so your own options stay. `ssh` uses the first value it gets for an option, so your own `-o KexAlgorithms=...` takes precedence. `GIT_SSH` accepts no extra options, so when only `GIT_SSH` is set, the push runs without the requirement and prints a warning. Run with `-vvv` to log the client version and the algorithm list.
+
+The push stops with an error in 2 cases:
+
+- Your SSH client supports none of the algorithms. Upgrade to OpenSSH 8.5 or later. OpenSSH 8.5 to 9.8 supports only `sntrup761x25519-sha512@openssh.com`, so it fails with servers that offer only ML-KEM, such as GitLab.com and Bitbucket Cloud.
+- The server offers none of the algorithms. Azure DevOps is 1 such server. The error lists the algorithms the server offers.
+
+To push to a destination that can't negotiate a post-quantum key exchange, add `--allow-classical-kex`:
+
+```shell
+./git-artifact git@git.example.com:yourorg/your-repo-destination.git \
+  --allow-classical-kex
+```
+
+In CI, set the `GIT_ARTIFACT_ALLOW_CLASSICAL_KEX` environment variable to `1`, `true`, `yes` or `on` instead. Either one prints a warning that the push may use a classical key exchange.
+
 
 ## 🎛️ Options
 
 | Name                       | Default value       | Description                                                                                                         |
 |----------------------------|---------------------|---------------------------------------------------------------------------------------------------------------------|
+| `--allow-classical-kex`    |                     | Allow a classical SSH key exchange with SSH remotes that can't negotiate a post-quantum one. Same as `GIT_ARTIFACT_ALLOW_CLASSICAL_KEX=1` |
 | `--ansi`                   |                     | Force ANSI output. Use `--no-ansi` to disable                                                                       |
 | `--branch`                 | `[branch]`          | Destination branch with optional tokens (see below)                                                                 |
 | `--cleanup-age`            | `7`                 | Age in days after which a matching remote branch is considered stale; used with `--cleanup-stale`                    |
