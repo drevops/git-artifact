@@ -112,11 +112,6 @@ final class ArtifactGitRepositoryTest extends UnitTestCase {
     yield 'empty' => ['', FALSE];
   }
 
-  /**
-   * @param string|null $expected
-   *   Expected GIT_SSH_COMMAND in the environment, or NULL for an inherited
-   *   environment.
-   */
   #[DataProvider('dataProviderRunPassesSshCommand')]
   public function testRunPassesSshCommand(?string $ssh_command, ?string $expected): void {
     $runner = new class() implements IRunner {
@@ -134,7 +129,7 @@ final class ArtifactGitRepositoryTest extends UnitTestCase {
       public function run($cwd, array $args, ?array $env = NULL): RunnerResult {
         $this->env = $env;
 
-        return new RunnerResult('git ' . implode(' ', $args), 0, ['out'], []);
+        return new RunnerResult('git', 0, ['out'], []);
       }
 
       /**

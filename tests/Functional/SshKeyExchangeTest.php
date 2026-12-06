@@ -18,12 +18,12 @@ final class SshKeyExchangeTest extends FunctionalTestCase {
   /**
    * Key exchange list of a client that supports both post-quantum families.
    */
-  protected const CLIENT_KEX_POST_QUANTUM = ['curve25519-sha256', 'sntrup761x25519-sha512', 'sntrup761x25519-sha512@openssh.com', 'mlkem768x25519-sha256'];
+  protected const array CLIENT_KEX_POST_QUANTUM = ['curve25519-sha256', 'sntrup761x25519-sha512', 'sntrup761x25519-sha512@openssh.com', 'mlkem768x25519-sha256'];
 
   /**
    * Key exchange list of a client without post-quantum support.
    */
-  protected const CLIENT_KEX_CLASSICAL = ['curve25519-sha256', 'diffie-hellman-group14-sha256'];
+  protected const array CLIENT_KEX_CLASSICAL = ['curve25519-sha256', 'diffie-hellman-group14-sha256'];
 
   /**
    * Environment variables changed by the test, keyed to their original value.
@@ -172,10 +172,6 @@ final class SshKeyExchangeTest extends FunctionalTestCase {
     $this->assertStringNotContainsString('Unable to negotiate a post-quantum SSH key exchange', $output);
   }
 
-  /**
-   * @param array<string, bool> $args
-   *   Extra command arguments.
-   */
   #[DataProvider('dataProviderAllowClassicalKex')]
   public function testAllowClassicalKex(array $args, ?string $env, bool $expect_bypass): void {
     $this->setClientKex(self::CLIENT_KEX_CLASSICAL);
@@ -234,34 +230,34 @@ final class SshKeyExchangeTest extends FunctionalTestCase {
    * command locally so the push lands in the destination repository.
    */
   protected function createFakeSsh(): void {
-    $script = <<<'SH'
-#!/bin/sh
-dir=$(dirname "$0")
-printf '%s\n' "$*" >> "$dir/log"
-
-if [ "$1" = "-Q" ] && [ "$2" = "kex" ]; then
-  cat "$dir/kex"
-  exit 0
-fi
-
-if [ "$1" = "-V" ]; then
-  echo "OpenSSH_fake" >&2
-  exit 0
-fi
-
-if [ -f "$dir/offer" ]; then
-  echo "Unable to negotiate with 127.0.0.1 port 22: no matching key exchange method found. Their offer: $(cat "$dir/offer")" >&2
-  exit 255
-fi
-
-if [ -f "$dir/deny" ]; then
-  echo "git@localhost: Permission denied (publickey)." >&2
-  exit 255
-fi
-
-for last; do :; done
-exec sh -c "git ${last#git-}"
-SH;
+    $script = <<<'SH_WRAP'
+    #!/bin/sh
+    dir=$(dirname "$0")
+    printf '%s\n' "$*" >> "$dir/log"
+    
+    if [ "$1" = "-Q" ] && [ "$2" = "kex" ]; then
+      cat "$dir/kex"
+      exit 0
+    fi
+    
+    if [ "$1" = "-V" ]; then
+      echo "OpenSSH_fake" >&2
+      exit 0
+    fi
+    
+    if [ -f "$dir/offer" ]; then
+      echo "Unable to negotiate with 127.0.0.1 port 22: no matching key exchange method found. Their offer: $(cat "$dir/offer")" >&2
+      exit 255
+    fi
+    
+    if [ -f "$dir/deny" ]; then
+      echo "git@localhost: Permission denied (publickey)." >&2
+      exit 255
+    fi
+    
+    for last; do :; done
+    exec sh -c "git ${last#git-}"
+    SH_WRAP;
 
     $path = $this->sshDir . DIRECTORY_SEPARATOR . 'ssh';
     $this->fs->dumpFile($path, $script);

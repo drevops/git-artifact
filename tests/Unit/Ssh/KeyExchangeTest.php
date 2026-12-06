@@ -13,17 +13,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 #[CoversClass(KeyExchange::class)]
 final class KeyExchangeTest extends UnitTestCase {
 
-  /**
-   * @param array{0: int, 1: string, 2: string} $result
-   *   The mocked process result.
-   * @param list<string> $expected
-   *   Expected algorithms.
-   */
   #[AllowMockObjectsWithoutExpectations]
   #[DataProvider('dataProviderGetPostQuantumAlgorithms')]
-  public function testGetPostQuantumAlgorithms(array $result, array $expected): void {
+  public function testGetPostQuantumAlgorithms(int $exit_code, string $output, string $error_output, array $expected): void {
     $commands = [];
-    $kex = $this->createKeyExchange('/opt/bin/ssh', $result, $commands);
+    $kex = $this->createKeyExchange('/opt/bin/ssh', [$exit_code, $output, $error_output], $commands);
 
     $this->assertSame($expected, $kex->getPostQuantumAlgorithms());
     $this->assertSame([['/opt/bin/ssh', '-Q', 'kex']], $commands);
@@ -31,46 +25,42 @@ final class KeyExchangeTest extends UnitTestCase {
 
   public static function dataProviderGetPostQuantumAlgorithms(): \Iterator {
     yield 'all supported, client order ignored' => [
-      [0, "curve25519-sha256\nsntrup761x25519-sha512@openssh.com\nsntrup761x25519-sha512\nmlkem768x25519-sha256\n", ''],
+      0, "curve25519-sha256\nsntrup761x25519-sha512@openssh.com\nsntrup761x25519-sha512\nmlkem768x25519-sha256\n", '',
       ['mlkem768x25519-sha256', 'sntrup761x25519-sha512', 'sntrup761x25519-sha512@openssh.com'],
     ];
     yield 'sntrup only' => [
-      [0, "curve25519-sha256\nsntrup761x25519-sha512@openssh.com\n", ''],
+      0, "curve25519-sha256\nsntrup761x25519-sha512@openssh.com\n", '',
       ['sntrup761x25519-sha512@openssh.com'],
     ];
     yield 'classical only' => [
-      [0, "curve25519-sha256\ndiffie-hellman-group14-sha256\n", ''],
+      0, "curve25519-sha256\ndiffie-hellman-group14-sha256\n", '',
       [],
     ];
     yield 'empty output' => [
-      [0, '', ''],
+      0, '', '',
       [],
     ];
     yield 'probe failure' => [
-      [127, "mlkem768x25519-sha256\n", 'ssh: command not found'],
+      127, "mlkem768x25519-sha256\n", 'ssh: command not found',
       [],
     ];
   }
 
-  /**
-   * @param array{0: int, 1: string, 2: string} $result
-   *   The mocked process result.
-   */
   #[AllowMockObjectsWithoutExpectations]
   #[DataProvider('dataProviderGetVersion')]
-  public function testGetVersion(array $result, string $expected): void {
+  public function testGetVersion(int $exit_code, string $output, string $error_output, string $expected): void {
     $commands = [];
-    $kex = $this->createKeyExchange('ssh', $result, $commands);
+    $kex = $this->createKeyExchange('ssh', [$exit_code, $output, $error_output], $commands);
 
     $this->assertSame($expected, $kex->getVersion());
     $this->assertSame([['ssh', '-V']], $commands);
   }
 
   public static function dataProviderGetVersion(): \Iterator {
-    yield 'stderr' => [[0, '', "OpenSSH_10.0p2, OpenSSL 3.5.0 8 Apr 2025\n"], 'OpenSSH_10.0p2, OpenSSL 3.5.0 8 Apr 2025'];
-    yield 'stdout' => [[0, "OpenSSH_9.6p1\n", ''], 'OpenSSH_9.6p1'];
-    yield 'empty' => [[0, '', ''], 'unknown'];
-    yield 'failure' => [[127, '', 'ssh: command not found'], 'unknown'];
+    yield 'stderr' => [0, '', "OpenSSH_10.0p2, OpenSSL 3.5.0 8 Apr 2025\n", 'OpenSSH_10.0p2, OpenSSL 3.5.0 8 Apr 2025'];
+    yield 'stdout' => [0, "OpenSSH_9.6p1\n", '', 'OpenSSH_9.6p1'];
+    yield 'empty' => [0, '', '', 'unknown'];
+    yield 'failure' => [127, '', 'ssh: command not found', 'unknown'];
   }
 
   public function testRunProcess(): void {
@@ -86,10 +76,6 @@ final class KeyExchangeTest extends UnitTestCase {
     $this->assertSame([], $kex->getPostQuantumAlgorithms());
   }
 
-  /**
-   * @param array<string> $algorithms
-   *   Algorithms to allow.
-   */
   #[DataProvider('dataProviderBuildCommand')]
   public function testBuildCommand(string $base, array $algorithms, string $expected): void {
     $this->assertSame($expected, KeyExchange::buildCommand($base, $algorithms));
@@ -116,10 +102,6 @@ final class KeyExchangeTest extends UnitTestCase {
     yield 'empty' => ['', 'ssh'];
   }
 
-  /**
-   * @param list<string>|null $expected
-   *   Expected server offer.
-   */
   #[DataProvider('dataProviderExtractServerOffer')]
   public function testExtractServerOffer(string $output, ?array $expected): void {
     $this->assertSame($expected, KeyExchange::extractServerOffer($output));
