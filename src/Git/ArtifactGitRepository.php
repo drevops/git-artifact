@@ -34,6 +34,11 @@ class ArtifactGitRepository extends GitRepository {
   protected ?string $gitignoreCustom = NULL;
 
   /**
+   * SSH command passed to git processes as GIT_SSH_COMMAND.
+   */
+  protected ?string $sshCommand = NULL;
+
+  /**
    * {@inheritdoc}
    */
   public function __construct($repository, ?IRunner $runner = NULL, ?LoggerInterface $logger = NULL) {
@@ -73,7 +78,53 @@ class ArtifactGitRepository extends GitRepository {
       array_unshift($args, '--no-pager');
     }
 
-    return parent::run(...$args);
+    $env = $this->sshCommand === NULL ? NULL : array_merge(getenv(), ['GIT_SSH_COMMAND' => $this->sshCommand]);
+
+    $result = $this->runner->run($this->repository, $args, $env);
+
+    if (!$result->isOk()) {
+      throw new GitException(sprintf("Command '%s' failed (exit-code %d).", $result->getCommand(), $result->getExitCode()), $result->getExitCode(), NULL, $result);
+    }
+
+    return $result;
+  }
+
+  /**
+   * Set the SSH command used by git processes that contact a remote.
+   *
+   * @param string|null $command
+   *   The SSH command, or NULL to use the inherited SSH configuration.
+   */
+  public function setSshCommand(?string $command): static {
+    $this->sshCommand = $command;
+
+    return $this;
+  }
+
+  /**
+   * Get a git configuration value.
+   *
+   * @param string $name
+   *   The configuration key, e.g. "core.sshCommand".
+   *
+   * @return string|null
+   *   The value, or NULL when the key is not set.
+   */
+  public function getConfigValue(string $name): ?string {
+    try {
+      $lines = $this->extractFromCommand(['config', '--get', $name]) ?: [];
+    }
+    catch (GitException $exception) {
+      if ($exception->getCode() === 1) {
+        return NULL;
+      }
+
+      throw $exception;
+    }
+
+    $value = trim(implode("\n", $lines));
+
+    return $value === '' ? NULL : $value;
   }
 
   /**
@@ -495,6 +546,24 @@ class ArtifactGitRepository extends GitRepository {
       'external' => $is_external,
       default => throw new \InvalidArgumentException(sprintf('Invalid argument "%s" provided.', $type)),
     };
+  }
+
+  /**
+   * Check if a remote URL uses the SSH transport.
+   *
+   * @param string $url
+   *   Local path or remote URL.
+   *
+   * @return bool
+   *   TRUE for "ssh://", "git+ssh://", "ssh+git://" and scp-style
+   *   "user@host:path" URLs that are not existing local paths.
+   */
+  public static function isSshRemote(string $url): bool {
+    if ((new Filesystem())->exists($url)) {
+      return FALSE;
+    }
+
+    return (bool) preg_match('/^(?:(?:git\+)?ssh(?:\+git)?:\/\/|[^\/:@\s]+@[^\/:\s]+:)/i', $url);
   }
 
   /**

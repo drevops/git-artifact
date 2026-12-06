@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace DrevOps\GitArtifact\Tests\Unit\Git;
 
+use CzProject\GitPhp\Git;
+use CzProject\GitPhp\GitException;
+use CzProject\GitPhp\IRunner;
+use CzProject\GitPhp\RunnerResult;
 use DrevOps\GitArtifact\Git\ArtifactGitRepository;
 use DrevOps\GitArtifact\Tests\Unit\UnitTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -81,6 +85,129 @@ final class ArtifactGitRepositoryTest extends UnitTestCase {
     yield ['ssh://git@github.com/user/repo', 'external', FALSE, FALSE];
     yield ['ssh://git@github.com/user/repo', 'local', FALSE, FALSE];
     yield ['ssh://git@github.com/user/repo', 'custom_type', TRUE, FALSE];
+  }
+
+  #[DataProvider('dataProviderIsSshRemote')]
+  public function testIsSshRemote(string $url, bool $expected): void {
+    $url = $url === '<existing>' ? (new Filesystem())->tempnam(sys_get_temp_dir(), 'test') : $url;
+
+    $this->assertSame($expected, ArtifactGitRepository::isSshRemote($url));
+  }
+
+  public static function dataProviderIsSshRemote(): \Iterator {
+    yield 'scp-style' => ['git@github.com:user/repo.git', TRUE];
+    yield 'scp-style acquia' => ['site@svn-1234.prod.hosting.acquia.com:site.git', TRUE];
+    yield 'ssh scheme' => ['ssh://git@github.com/user/repo.git', TRUE];
+    yield 'ssh scheme with port' => ['ssh://codeserver.dev.1234@codeserver.dev.1234.drush.in:2222/~/repository.git', TRUE];
+    yield 'ssh scheme uppercase' => ['SSH://git@github.com/user/repo.git', TRUE];
+    yield 'git+ssh scheme' => ['git+ssh://git@github.com/user/repo.git', TRUE];
+    yield 'ssh+git scheme' => ['ssh+git://git@github.com/user/repo.git', TRUE];
+    yield 'https' => ['https://github.com/user/repo.git', FALSE];
+    yield 'http with credentials' => ['https://user@github.com/user/repo.git', FALSE];
+    yield 'git protocol' => ['git://github.com/user/repo.git', FALSE];
+    yield 'file scheme' => ['file:///path/to/repo.git', FALSE];
+    yield 'local path' => ['/path/to/repo.git', FALSE];
+    yield 'local path with at sign' => ['/path/to/user@host:repo.git', FALSE];
+    yield 'existing local path' => ['<existing>', FALSE];
+    yield 'empty' => ['', FALSE];
+  }
+
+  /**
+   * @param string|null $expected
+   *   Expected GIT_SSH_COMMAND in the environment, or NULL for an inherited
+   *   environment.
+   */
+  #[DataProvider('dataProviderRunPassesSshCommand')]
+  public function testRunPassesSshCommand(?string $ssh_command, ?string $expected): void {
+    $runner = new class() implements IRunner {
+
+      /**
+       * Environment received by the last run.
+       *
+       * @var array<string, scalar>|null
+       */
+      public ?array $env = NULL;
+
+      /**
+       * {@inheritdoc}
+       */
+      public function run($cwd, array $args, ?array $env = NULL): RunnerResult {
+        $this->env = $env;
+
+        return new RunnerResult('git ' . implode(' ', $args), 0, ['out'], []);
+      }
+
+      /**
+       * {@inheritdoc}
+       */
+      public function getCwd(): string {
+        return sys_get_temp_dir();
+      }
+
+    };
+
+    $repo = new ArtifactGitRepository(sys_get_temp_dir(), $runner);
+    $repo->setSshCommand($ssh_command);
+    $repo->run('push', 'dst');
+
+    if ($expected === NULL) {
+      $this->assertNull($runner->env);
+
+      return;
+    }
+
+    $this->assertIsArray($runner->env);
+    $this->assertSame($expected, $runner->env['GIT_SSH_COMMAND']);
+    $this->assertSame(getenv('PATH'), $runner->env['PATH']);
+  }
+
+  public static function dataProviderRunPassesSshCommand(): \Iterator {
+    yield 'not set' => [NULL, NULL];
+    yield 'set' => ['ssh -o KexAlgorithms=mlkem768x25519-sha256', 'ssh -o KexAlgorithms=mlkem768x25519-sha256'];
+  }
+
+  public function testRunFailure(): void {
+    $runner = $this->createStub(IRunner::class);
+    $runner->method('run')->willReturn(new RunnerResult('git push dst', 128, [], ['fatal: boom']));
+
+    $repo = new ArtifactGitRepository(sys_get_temp_dir(), $runner);
+
+    try {
+      $repo->run('push', 'dst');
+      $this->fail('Expected a GitException.');
+    }
+    catch (GitException $exception) {
+      $this->assertSame("Command 'git push dst' failed (exit-code 128).", $exception->getMessage());
+      $this->assertSame(128, $exception->getCode());
+      $this->assertSame('fatal: boom', $exception->getRunnerResult()?->getErrorOutputAsString());
+    }
+  }
+
+  public function testGetConfigValue(): void {
+    $fs = new Filesystem();
+    $dir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'git-artifact-config-' . getmypid() . '-' . random_int(1000, 9999);
+    $fs->mkdir($dir);
+    (new Git())->init($dir);
+
+    try {
+      $repo = new ArtifactGitRepository($dir);
+
+      $this->assertNull($repo->getConfigValue('core.sshCommand'));
+
+      $repo->run('config', 'core.sshCommand', 'ssh -i /path/to/key');
+      $this->assertSame('ssh -i /path/to/key', $repo->getConfigValue('core.sshCommand'));
+
+      $repo->run('config', 'core.sshCommand', '');
+      $this->assertNull($repo->getConfigValue('core.sshCommand'));
+
+      // A malformed config file fails with an exit code other than 1.
+      $fs->dumpFile($dir . DIRECTORY_SEPARATOR . '.git' . DIRECTORY_SEPARATOR . 'config', "[core\n");
+      $this->expectException(GitException::class);
+      $repo->getConfigValue('core.sshCommand');
+    }
+    finally {
+      $fs->remove($dir);
+    }
   }
 
   #[DataProvider('dataProviderIsValidBranchName')]

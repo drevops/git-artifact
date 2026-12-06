@@ -7,6 +7,7 @@ namespace DrevOps\GitArtifact\Commands;
 use CzProject\GitPhp\GitException;
 use DrevOps\GitArtifact\Exception\BranchNotFoundException;
 use DrevOps\GitArtifact\Git\ArtifactGitRepository;
+use DrevOps\GitArtifact\Ssh\KeyExchange;
 use DrevOps\GitArtifact\Traits\FilesystemTrait;
 use DrevOps\GitArtifact\Traits\LoggerTrait;
 use DrevOps\GitArtifact\Traits\TokenTrait;
@@ -33,6 +34,8 @@ class ArtifactCommand extends Command {
   const MODE_FORCE_PUSH = 'force-push';
 
   const CLEANUP_STALE_AGE_DEFAULT = 7;
+
+  const ENV_ALLOW_CLASSICAL_KEX = 'GIT_ARTIFACT_ALLOW_CLASSICAL_KEX';
 
   protected const SUMMARY_SEPARATOR = '----------------------------------------------------------------------';
 
@@ -148,6 +151,27 @@ class ArtifactCommand extends Command {
   protected int $cleanupAge = self::CLEANUP_STALE_AGE_DEFAULT;
 
   /**
+   * Flag to allow a classical SSH key exchange with SSH remotes.
+   */
+  protected bool $allowClassicalKex = FALSE;
+
+  /**
+   * Post-quantum key exchange algorithms required for an SSH remote.
+   *
+   * Empty when the remote does not use SSH or the requirement is not enforced.
+   *
+   * @var list<string>
+   */
+  protected array $kexAlgorithms = [];
+
+  /**
+   * Description of the SSH key exchange for the info table.
+   *
+   * Empty when the remote does not use SSH.
+   */
+  protected string $kexSummary = '';
+
+  /**
    * Internal option to set current timestamp.
    */
   protected int $now;
@@ -202,7 +226,8 @@ class ArtifactCommand extends Command {
       ->addOption('fail-on-missing-branch', NULL, InputOption::VALUE_NONE,     'Fail artifact packaging if source branch cannot be determined. By default, artifact packaging is skipped gracefully.')
       ->addOption('cleanup-stale',          NULL, InputOption::VALUE_NONE,     'Delete stale branches in the remote repository that match --cleanup-pattern and are older than --cleanup-age days.')
       ->addOption('cleanup-pattern',        NULL, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Remote branches eligible for stale cleanup. Repeatable; each value is a comma-separated list of globs (e.g. "feature/*,bugfix/*") or a single regex literal (e.g. "/^feature\/.+$/"). A branch matching any pattern is eligible. Required when --cleanup-stale is set.')
-      ->addOption('cleanup-age',            NULL, InputOption::VALUE_REQUIRED, 'Age in days after which a matching remote branch is considered stale.', (string) self::CLEANUP_STALE_AGE_DEFAULT);
+      ->addOption('cleanup-age',            NULL, InputOption::VALUE_REQUIRED, 'Age in days after which a matching remote branch is considered stale.', (string) self::CLEANUP_STALE_AGE_DEFAULT)
+      ->addOption('allow-classical-kex',    NULL, InputOption::VALUE_NONE,     'Allow a classical SSH key exchange with SSH remotes that cannot negotiate a post-quantum one. Can also be set with the ' . self::ENV_ALLOW_CLASSICAL_KEX . ' environment variable.');
     // @formatter:on
     // phpcs:enable Generic.Functions.FunctionCallArgumentSpacing.TooMuchSpaceAfterComma
     // phpcs:enable Drupal.WhiteSpace.Comma.TooManySpaces
@@ -239,6 +264,8 @@ class ArtifactCommand extends Command {
       if ($this->isPackagingSkipped) {
         return Command::SUCCESS;
       }
+
+      $this->configureKeyExchange();
 
       $this->doExecute();
     }
@@ -314,6 +341,11 @@ class ArtifactCommand extends Command {
       $error = $result->getOutputAsString();
       if (!empty($result->hasErrorOutput())) {
         $error .= PHP_EOL . $result->getErrorOutputAsString();
+      }
+
+      $offer = $this->kexAlgorithms === [] ? NULL : KeyExchange::extractServerOffer($error);
+      if ($offer !== NULL) {
+        $error = sprintf('Unable to negotiate a post-quantum SSH key exchange with remote "%s". The server offers %s. Use --allow-classical-kex to allow a classical key exchange.', $this->remoteUrl, self::formatQuotedList($offer));
       }
     }
     catch (\Exception $exception) {
@@ -426,6 +458,7 @@ class ArtifactCommand extends Command {
     $this->needCleanup = empty($options['no-cleanup']);
     $this->isDryRun = !empty($options['dry-run']);
     $this->failOnMissingBranch = !empty($options['fail-on-missing-branch']);
+    $this->allowClassicalKex = !empty($options['allow-classical-kex']) || filter_var(getenv(self::ENV_ALLOW_CLASSICAL_KEX), FILTER_VALIDATE_BOOLEAN);
     $this->logFile = empty($options['log']) || !is_string($options['log']) ? '' : $this->fsGetAbsolutePath($options['log']);
 
     $this->cleanupStale = !empty($options['cleanup-stale']);
@@ -534,6 +567,56 @@ class ArtifactCommand extends Command {
   }
 
   /**
+   * Require a post-quantum SSH key exchange for an SSH remote.
+   *
+   * The SSH command starts from GIT_SSH_COMMAND, then core.sshCommand, then
+   * plain "ssh", and gets a KexAlgorithms option limited to the post-quantum
+   * algorithms that the local client supports. A GIT_SSH program cannot take
+   * extra options, so the requirement is not enforced for it.
+   */
+  protected function configureKeyExchange(): void {
+    if (!ArtifactGitRepository::isSshRemote($this->remoteUrl)) {
+      return;
+    }
+
+    if ($this->allowClassicalKex) {
+      $this->kexSummary = 'Classical allowed (--allow-classical-kex)';
+      $this->logger->warning(sprintf('The push to remote "%s" may use a classical SSH key exchange because --allow-classical-kex is set.', $this->remoteUrl));
+
+      return;
+    }
+
+    $base = getenv('GIT_SSH_COMMAND');
+    $base = is_string($base) && trim($base) !== '' ? $base : $this->repo->getConfigValue('core.sshCommand');
+
+    $git_ssh = getenv('GIT_SSH');
+    if ($base === NULL && is_string($git_ssh) && trim($git_ssh) !== '') {
+      $this->kexSummary = 'Not enforced (GIT_SSH)';
+      $this->logger->warning(sprintf('The post-quantum SSH key exchange is not enforced for remote "%s" because GIT_SSH is set. Use GIT_SSH_COMMAND instead to enforce it.', $this->remoteUrl));
+
+      return;
+    }
+
+    $base ??= 'ssh';
+
+    $kex = new KeyExchange(KeyExchange::resolveBinary($base));
+    $version = $kex->getVersion();
+    $algorithms = $kex->getPostQuantumAlgorithms();
+
+    $this->logger->debug(sprintf('SSH client version: %s', $version));
+
+    if ($algorithms === []) {
+      throw new \RuntimeException(sprintf('The local SSH client "%s" does not support a post-quantum key exchange. Upgrade to OpenSSH 8.5 or later, or use --allow-classical-kex to allow a classical key exchange.', $version));
+    }
+
+    $this->logger->debug(sprintf('SSH key exchange algorithms: %s', implode(',', $algorithms)));
+
+    $this->kexAlgorithms = $algorithms;
+    $this->kexSummary = sprintf('Post-quantum (%s)', implode(', ', $algorithms));
+    $this->repo->setSshCommand(KeyExchange::buildCommand($base, $algorithms));
+  }
+
+  /**
    * Resolve the source repository directory from the CLI options.
    *
    * The --src option is a deprecated alias of --source, and the 2 options
@@ -574,8 +657,11 @@ class ArtifactCommand extends Command {
 
     if ($this->cleanupStale) {
       $label = count($this->cleanupPatterns) === 1 ? 'pattern' : 'patterns';
-      $list = implode(', ', array_map(static fn(string $pattern): string => sprintf('"%s"', $pattern), $this->cleanupPatterns));
-      $rows['Cleanup stale'] = sprintf('Yes (%s %s, older than %d days)', $label, $list, $this->cleanupAge);
+      $rows['Cleanup stale'] = sprintf('Yes (%s %s, older than %d days)', $label, self::formatQuotedList($this->cleanupPatterns), $this->cleanupAge);
+    }
+
+    if ($this->kexSummary !== '') {
+      $rows['SSH key exchange'] = $this->kexSummary;
     }
 
     $lines = self::formatSummary('Artifact information', $rows);
@@ -644,6 +730,19 @@ class ArtifactCommand extends Command {
     $lines[] = self::SUMMARY_SEPARATOR;
 
     return $lines;
+  }
+
+  /**
+   * Format a list of values as a comma-separated list of quoted items.
+   *
+   * @param array<string> $items
+   *   Items to format.
+   *
+   * @return string
+   *   The list, e.g. '"a", "b"'.
+   */
+  protected static function formatQuotedList(array $items): string {
+    return implode(', ', array_map(static fn(string $item): string => sprintf('"%s"', $item), $items));
   }
 
   /**
