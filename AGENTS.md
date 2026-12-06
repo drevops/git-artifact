@@ -100,6 +100,14 @@ Run specific test methods:
 ./vendor/bin/phpunit --filter testTokenProcess tests/Unit/Traits/TokenTraitTest.php
 ```
 
+## Releasing
+
+`RELEASING.md` describes how to release the project: where a release starts, what each release workflow publishes and the setup it needs. When asked to release a version, follow it. Update it in the same change as any release workflow.
+
+## Security audit
+
+`.github/workflows/audit.yml` runs OpenSSF Scorecard, CodeQL and Semgrep. The results appear under **Security > Code scanning** in the GitHub repository.
+
 ## Updating from the template
 
 This project was generated from the [Scaffold](https://getscaffold.dev) template and can pull the template's latest infrastructure (CI workflows, linting and test configuration, Docker) at any time. When you are asked to "update scaffold", fetch the updater skill from the template repository into the local `.claude/skills/` directory, then invoke it:
