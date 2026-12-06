@@ -30,6 +30,27 @@ docker run --rm drevops/git-artifact --help
 
 The container prints the `git-artifact` help.
 
+## Issues and pull requests
+
+Report a bug or request a feature in [GitHub issues](https://github.com/drevops/git-artifact/issues). Report a vulnerability privately, as [`SECURITY.md`](SECURITY.md) describes.
+
+To submit a change, push it to a branch and open a pull request against `main`. Follow 2 rules for every pull request:
+
+- Add tests with every new feature and every bug fix, in `tests/Unit` or `tests/Functional`.
+- Run `composer lint` and `composer test` until both pass.
+
+A pull request merges after the checks that the `main` ruleset requires pass:
+
+| Checks | Source |
+|---|---|
+| **PHP `VERSION`, Deps `DEPS`, ubuntu-latest**, for `VERSION` 8.3, 8.4, 8.5 and 8.6 and `DEPS` normal and lowest | `test-php.yml` |
+| **Build PHAR**, **deploy-branch** and **deploy-force-push** | `test-php.yml` |
+| **Docker** | `test-docker.yml` |
+| **Security**, **CodeQL** and **Semgrep OSS** | `audit.yml` |
+| **ci/circleci: build**, **ci/circleci: deploy-branch** and **ci/circleci: deploy-force-push** | `.circleci/config.yml` |
+
+The ruleset also blocks a merge when CodeQL or Semgrep finds a new alert of high or critical severity, or a new error.
+
 ## Releasing
 
 To release a version or change the release signing key, follow [`RELEASING.md`](RELEASING.md).
