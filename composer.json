@@ -1,7 +1,7 @@
 {
     "name": "drevops/git-artifact",
     "description": "Package artifact from your codebase in CI and push it to a separate git repo.",
-    "license": "GPL-2.0-or-later",
+    "license": "GPL-3.0-or-later",
     "type": "package",
     "authors": [
         {
