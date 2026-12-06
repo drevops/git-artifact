@@ -177,7 +177,7 @@ jobs:
           php-version: 8.4
 
       - name: Install dependencies
-        run: composer install --no-scripts --no-plugins
+        run: composer install --no-scripts
 
       - name: Build PHAR
         run: composer build
