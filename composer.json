@@ -32,7 +32,7 @@
         "drupal/coder": "^9.0.1",
         "ergebnis/composer-normalize": "^2.59.0",
         "phpstan/phpstan": "^2.4.0",
-        "phpunit/phpunit": "^12.5.47",
+        "phpunit/phpunit": "^12.5.48",
         "pyrech/composer-changelogs": "^2.3.0",
         "rector/rector": "^2.9.4"
     },
