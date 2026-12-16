@@ -21,7 +21,7 @@
         "symfony/console": "^7.4.24",
         "symfony/filesystem": "^7.4.25",
         "symfony/finder": "^7.4.25",
-        "symfony/monolog-bridge": "^7.4.22",
+        "symfony/monolog-bridge": "^7.4.27",
         "symfony/process": "^7.4.24"
     },
     "require-dev": {
@@ -70,7 +70,13 @@
                 "audit": "report"
             },
             "cooldown": {
-                "period": "7 days"
+                "period": "7 days",
+                "ignore": [
+                    "symfony/error-handler",
+                    "symfony/http-foundation",
+                    "symfony/http-kernel",
+                    "symfony/monolog-bridge"
+                ]
             }
         },
         "sort-packages": true
