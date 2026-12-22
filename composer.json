@@ -34,7 +34,7 @@
         "phpstan/phpstan": "^2.4.0",
         "phpunit/phpunit": "^12.5.48",
         "pyrech/composer-changelogs": "^2.3.0",
-        "rector/rector": "^2.9.5"
+        "rector/rector": "^2.9.6"
     },
     "autoload": {
         "psr-4": {
