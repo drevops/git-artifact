@@ -5,7 +5,7 @@ aliases:
   - &container_config
     working_directory: ~/workspace/code
     docker:
-      - image: cimg/php:8.6@sha256:6f18deb08a1cd075927cb30a43e1f3d7d4c0a9f0b0cddc0c275c98862d55a1a1
+      - image: cimg/php:8.6@sha256:928dfa1377c0c18e3106996fdcd8d65875cde3c8fa12c3fbc7bffcd4e30ec52c
         environment:
           DEPLOY_SSH_FINGERPRINT: *deploy_ssh_fingerprint
 
