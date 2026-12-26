@@ -104,6 +104,8 @@ Run specific test methods:
 
 `RELEASING.md` describes how to release the project: where a release starts, what each release workflow publishes and the setup it needs. When asked to release a version, follow it. Update it in the same change as any release workflow.
 
+Every job that publishes a release uses the `release` environment, so the environment's rules decide who approves a release and which refs can read its secrets. Keep it that way in any new or changed release workflow.
+
 ## Security audit
 
 `.github/workflows/audit.yml` runs OpenSSF Scorecard, CodeQL and Semgrep. The results appear under **Security > Code scanning** in the GitHub repository.
@@ -112,19 +114,25 @@ Run specific test methods:
 
 This project was generated from the [Scaffold](https://getscaffold.dev) template and can pull the template's latest infrastructure (CI workflows, linting and test configuration, Docker) at any time. When you are asked to "update scaffold", fetch the updater skill from the template repository into the local `.claude/skills/` directory, then invoke it:
 
-1. Create the target directory if it does not exist:
+1. Create the target directory if it doesn't exist:
 
    ```bash
    mkdir -p .claude/skills/update-consumer-scaffold
    ```
 
-2. Download the skill:
+2. Find the tag of the latest template release:
 
    ```bash
-   curl -sSL https://raw.githubusercontent.com/AlexSkrypnyk/scaffold/main/.scaffold/skills/update-consumer-scaffold/SKILL.md -o .claude/skills/update-consumer-scaffold/SKILL.md
+   gh release view --repo AlexSkrypnyk/scaffold --json tagName --jq .tagName
    ```
 
-3. Invoke the `update-consumer-scaffold` skill and follow its steps.
+3. Download the skill of that release, with `TAG` replaced by the tag from step 2. A published release can't change, so the skill is the one that release shipped:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/AlexSkrypnyk/scaffold/refs/tags/TAG/.scaffold/skills/update-consumer-scaffold/SKILL.md -o .claude/skills/update-consumer-scaffold/SKILL.md
+   ```
+
+4. Invoke the `update-consumer-scaffold` skill and follow its steps.
 
 The skill directory is fetched on demand and is git-ignored - it is not committed to the project.
 
