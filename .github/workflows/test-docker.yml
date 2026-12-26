@@ -93,6 +93,10 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
 
+    # The environment's protection rules apply before the job starts and reads
+    # the Docker Hub credentials.
+    environment: canary
+
     permissions:
       contents: read
 
@@ -114,17 +118,41 @@ jobs:
           username: ${{ secrets.DOCKER_USER }}
           password: ${{ secrets.DOCKER_PASS }}
 
+      - name: Set image name
+        env:
+          DOCKER_IMAGE: ${{ vars.DOCKER_IMAGE || 'drevops/git-artifact' }}
+        run: |
+          image="$(tr '[:upper:]' '[:lower:]' <<< "${DOCKER_IMAGE}")"
+          # The name reaches GITHUB_ENV and the list of tags to push.
+          [[ "${image}" =~ ^[a-z0-9][a-z0-9._:/-]*$ ]] || { echo '::error::The DOCKER_IMAGE variable is not an image name.'; exit 1; }
+          echo "IMAGE_NAME=${image}" >> "${GITHUB_ENV}"
+
       - name: Extract metadata (tags, labels) for Docker
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
-          images: ${{ vars.DOCKER_IMAGE || 'drevops/git-artifact' }}
+          images: ${{ env.IMAGE_NAME }}
+
+      # A re-run keeps its original commit, so it can be older than the
+      # published canary.
+      - name: Check for the latest commit
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/heads/${GITHUB_REF_NAME}" --jq .sha)"
+          if [ "${head_sha}" = "${GITHUB_SHA}" ]; then
+            echo 'current=true' >> "${GITHUB_OUTPUT}"
+          else
+            echo "::notice::Skipped the canary push, because '${GITHUB_REF_NAME}' is now at ${head_sha}."
+          fi
 
       - name: Build and push Docker image
+        if: steps.head.outputs.current == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           push: true
-          tags: ${{ vars.DOCKER_IMAGE || 'drevops/git-artifact' }}:canary
+          tags: ${{ env.IMAGE_NAME }}:canary
           labels: ${{ steps.meta.outputs.labels }}
           platforms: linux/amd64,linux/arm64

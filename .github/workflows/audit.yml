@@ -19,8 +19,8 @@ jobs:
     name: Audit
     runs-on: ubuntu-latest
     # Most Scorecard checks rate repository settings and history, which a pull
-    # request does not change.
-    if: ${{ github.event_name != 'pull_request' }}
+    # request does not change. Scorecard fails on any branch but the default.
+    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'push' || github.ref_name == github.event.repository.default_branch) }}
 
     permissions:
       actions: read

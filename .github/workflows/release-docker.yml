@@ -13,6 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
+    # The environment's protection rules apply before the job starts and reads
+    # the Docker Hub credentials.
+    environment: release
+
     permissions:
       contents: read
       id-token: write # Sign the image attestation.
@@ -45,21 +49,42 @@ jobs:
           username: ${{ secrets.DOCKER_USER }}
           password: ${{ secrets.DOCKER_PASS }}
 
-      # The attestation adds the registry itself, so the name drops any
-      # Docker Hub prefix.
+      # A Docker Hub attestation needs the 'index.docker.io' host in its
+      # subject, and a name on another registry already starts with its host.
       - name: Set image name
         env:
           DOCKER_IMAGE: ${{ vars.DOCKER_IMAGE || 'drevops/git-artifact' }}
         run: |
           image="${DOCKER_IMAGE#index.docker.io/}"
           image="${image#docker.io/}"
+          image="$(tr '[:upper:]' '[:lower:]' <<< "${image}")"
+          # The name reaches GITHUB_ENV and the list of tags to push.
+          [[ "${image}" =~ ^[a-z0-9][a-z0-9._:/-]*$ ]] || { echo '::error::The DOCKER_IMAGE variable is not an image name.'; exit 1; }
+          host="${image%%/*}"
+          subject="index.docker.io/${image}"
+          if [[ "${image}" == */* && ("${host}" == *.* || "${host}" == *:* || "${host}" == localhost) ]]; then
+            subject="${image}"
+          fi
           echo "IMAGE_NAME=${image}" >> "${GITHUB_ENV}"
+          echo "IMAGE_SUBJECT=${subject}" >> "${GITHUB_ENV}"
+
+      # A release for an older version, or a re-run of one, must not take
+      # "latest" from a newer version.
+      - name: Check for the latest version
+        run: |
+          latest='false'
+          highest="$(git tag | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)"
+          if [ "${highest}" = "${GITHUB_REF_NAME}" ]; then
+            latest='true'
+          fi
+          echo "IMAGE_LATEST=${latest}" >> "${GITHUB_ENV}"
 
       - name: Extract metadata (tags, labels) for Docker
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
           images: ${{ env.IMAGE_NAME }}
+          flavor: latest=${{ env.IMAGE_LATEST }}
 
       - name: Build and push Docker image
         id: build
@@ -78,6 +103,6 @@ jobs:
         if: ${{ !github.event.repository.private }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-name: index.docker.io/${{ env.IMAGE_NAME }}
+          subject-name: ${{ env.IMAGE_SUBJECT }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
