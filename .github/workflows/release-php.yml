@@ -37,12 +37,6 @@ jobs:
           echo "RELEASE_VERSION=${GITHUB_REF_NAME}" >> "${GITHUB_ENV}"
           echo "RELEASE_NAME=${REPOSITORY_NAME}-php-${GITHUB_REF_NAME}" >> "${GITHUB_ENV}"
 
-      - name: Cache Composer dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: /tmp/composer-cache
-          key: ${{ runner.os }}-${{ hashFiles('**/composer.lock') }}
-
       - name: Setup PHP
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
@@ -100,7 +94,7 @@ jobs:
         run: |
           for asset in *; do
             case "${asset}" in *.intoto.jsonl) continue ;; esac
-            gh attestation verify "${asset}" --bundle "${RELEASE_NAME}.intoto.jsonl" --repo "${GITHUB_REPOSITORY}"
+            gh attestation verify "${asset}" --bundle "${RELEASE_NAME}.intoto.jsonl" --repo "${GITHUB_REPOSITORY}" --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release-php.yml" --source-ref "${GITHUB_REF}"
           done
 
       - name: Upload release assets as an artifact
@@ -190,7 +184,7 @@ jobs:
         run: |
           # Tags can move while the job waits for approval, and the assets must
           # match the commit the tag points to.
-          tag_sha="$(gh api "repos/${GH_REPO}/commits/${TAG}" --jq .sha)"
+          tag_sha="$(gh api "repos/${GH_REPO}/commits/refs/tags/${TAG}" --jq .sha)"
           if [ "${tag_sha}" != "${GITHUB_SHA}" ]; then
             echo "::error::Tag '${TAG}' now points to ${tag_sha}, not to ${GITHUB_SHA}, which the assets were built from."
             exit 1
@@ -253,22 +247,12 @@ jobs:
 
           gh release upload "${TAG}" .release/* --clobber
 
-          gh release download "${TAG}" --dir "${RUNNER_TEMP}/uploaded"
-          diff --recursive .release "${RUNNER_TEMP}/uploaded"
-
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          # The tag can move while the previous step waits for Release Drafter.
-          tag_sha="$(gh api "repos/${GH_REPO}/commits/${TAG}" --jq .sha)"
-          if [ "${tag_sha}" != "${GITHUB_SHA}" ]; then
-            echo "::error::Tag '${TAG}' now points to ${tag_sha}, not to ${GITHUB_SHA}, which the assets were built from."
-            exit 1
-          fi
-
           prerelease='false'
           if [[ "${TAG}" == *-* ]]; then
             prerelease='true'
@@ -294,5 +278,22 @@ jobs:
           # edit that publishes the release.
           notes="$(gh release view "${TAG}" --json body --jq .body)"
           printf '%s\n' "${notes}" | sed -E "s#(github\.com/${GH_REPO}/compare/[^ )]+\.\.\.)[^ )]+#\1${TAG}#" > "${RUNNER_TEMP}/notes.md"
+
+          # The tag can move after the assets are attached.
+          tag_sha="$(gh api "repos/${GH_REPO}/commits/refs/tags/${TAG}" --jq .sha)"
+          if [ "${tag_sha}" != "${GITHUB_SHA}" ]; then
+            echo "::error::Tag '${TAG}' now points to ${tag_sha}, not to ${GITHUB_SHA}, which the assets were built from."
+            exit 1
+          fi
+
+          # Write access is enough to change the assets of a draft, so only the
+          # files that this run built are published.
+          expected="$(cd .release && sha256sum -- * | sed 's/^/sha256:/' | sort)"
+          attached="$(gh release view "${TAG}" --json assets --jq '.assets[] | "\(.digest)  \(.name)"' | sort)"
+          if [ "${attached}" != "${expected}" ]; then
+            diff <(echo "${expected}") <(echo "${attached}") || true
+            echo "::error::The assets of draft release '${TAG}' differ from the files this run built. Delete the assets marked '>' from the draft, then re-run the failed jobs."
+            exit 1
+          fi
 
           gh release edit "${TAG}" --notes-file "${RUNNER_TEMP}/notes.md" --draft=false --prerelease="${prerelease}" --latest="${latest}" --verify-tag

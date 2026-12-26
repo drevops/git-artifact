@@ -8,7 +8,7 @@ To change how this project releases, follow [Change the release process](#change
 
 A version tag is 3 numbers with an optional suffix, such as `1.2.3` or `1.2.3-rc.1`, with no `v`. Pushing a version tag starts the release workflows. Each release workflow checks the tag before it builds anything. It stops when the tag doesn't match the version format or the tagged commit isn't on `main`.
 
-The `Draft release notes` workflow keeps a draft release, with notes for every pull request merged into `main`.
+The `Draft release notes` workflow keeps a draft release, with notes for every pull request merged into `main` and every commit pushed to it without one.
 
 ### PHP release assets
 
@@ -23,19 +23,45 @@ The `Draft release notes` workflow keeps a draft release, with notes for every p
 
 To verify the assets, follow [`SECURITY.md`](SECURITY.md).
 
-`Release PHP` runs in 2 jobs. The `build` job builds, checksums and attests the assets, and it never reads a secret. The `publish` job signs the `.sha256` file and attaches the assets to the draft release. It downloads the attached assets, compares them byte for byte with the built ones and publishes the release.
+`Release PHP` runs in 2 jobs. The `build` job builds, checksums and attests the assets, and it never reads a secret. The `publish` job signs the `.sha256` file and attaches the assets to the draft release. It then compares the name and SHA-256 digest of every asset on the draft with the files it built. It publishes the release only when they match.
 
 ### Docker image
 
-`Release Docker` pushes the `drevops/git-artifact` image to Docker Hub for `linux/amd64` and `linux/arm64`, tagged with the version and `latest`. The image carries build provenance, a software bill of materials (SBOM) and a build attestation.
+`Release Docker` pushes the `drevops/git-artifact` image to Docker Hub for `linux/amd64` and `linux/arm64`, tagged with the version. The highest stable version also gets `latest`. The image carries build provenance, a software bill of materials (SBOM) and a build attestation.
 
-To add the Docker Hub secrets that `Release Docker` signs in with:
+To publish to another image name, set the `DOCKER_IMAGE` repository variable under **Settings > Secrets and variables > Actions > Variables**.
 
-1. In the repository, open **Settings > Secrets and variables > Actions**.
-2. On the **Secrets** tab, add a `DOCKER_USER` secret with your Docker Hub username.
-3. Add a `DOCKER_PASS` secret with a Docker Hub access token.
+## Release environments
 
-To publish to another image name, set the `DOCKER_IMAGE` repository variable on the **Variables** tab of the same page.
+The publishing jobs run in 2 GitHub environments. An environment's rules decide which branches and tags can use its secrets, and who approves a job before it starts.
+
+| Environment | Used by | Secrets |
+|---|---|---|
+| `release` | `Release PHP` and `Release Docker` | The [signing secrets](#release-signing), `DOCKER_USER` and `DOCKER_PASS` |
+| `canary` | `Test Docker`, to push the `canary` image from `main` | `DOCKER_USER` and `DOCKER_PASS` |
+
+`DOCKER_USER` is a Docker Hub username, and `DOCKER_PASS` is a Docker Hub access token.
+
+To set up both environments:
+
+1. Preview the changes to the repository. The command needs [GitHub CLI](https://cli.github.com) and a GitHub token in `SCAFFOLD_GITHUB_TOKEN`. It covers every section of the [GitHub repository setup](https://getscaffold.dev/github):
+
+   ```bash
+   curl -fsSL https://getscaffold.dev/install.sh | bash -s -- github --no-github-labels-prune --dry-run
+   ```
+
+2. Apply the changes by running the same command without `--dry-run`. It makes the token's user the reviewer of `release`. To pick other reviewers, add `--github-release-reviewers=LOGIN1,LOGIN2`.
+3. Open **Settings > Environments**. Confirm that `release` has a required reviewer and allows only version tags, and that `canary` allows only `main`.
+4. Store the Docker Hub credentials in both environments. Each command prompts for its value:
+
+   ```bash
+   gh secret set DOCKER_USER --env release --repo drevops/git-artifact
+   gh secret set DOCKER_PASS --env release --repo drevops/git-artifact
+   gh secret set DOCKER_USER --env canary --repo drevops/git-artifact
+   gh secret set DOCKER_PASS --env canary --repo drevops/git-artifact
+   ```
+
+5. Delete the `DOCKER_USER` and `DOCKER_PASS` repository secrets. A workflow on any branch can read a repository secret, so the environments protect only credentials that have no repository copy.
 
 ## Release signing
 
@@ -106,7 +132,6 @@ To replace the key:
 2. Follow steps 2-5 of [Set up signing](#set-up-signing) with the new fingerprint, and store the new passphrase in `GPG_PASSPHRASE`. keys.openpgp.org links each address to 1 key, so confirming the address moves it to the new key.
 3. Replace the fingerprint on this page and in [`SECURITY.md`](SECURITY.md).
 
-To have a reviewer approve each release before the `publish` job reads the key, add **Required reviewers** to the `release` environment under **Settings > Environments**. If you limit the environment's deployment branches, allow the version tags.
 ## Release a version
 
 A release starts on your machine, with a version tag. Follow 2 rules for every release:
@@ -124,7 +149,8 @@ To release a version:
    git push origin 1.2.3
    ```
 
-3. On the **Actions** tab, open the `Release PHP` and `Release Docker` runs for the tag. Confirm that both runs pass and that the release lists every asset in [PHP release assets](#php-release-assets). Re-run a canceled or failed run from the same tab.
+3. On the **Actions** tab, open the `Release PHP` and `Release Docker` runs for the tag. When a run shows **Review deployments**, click it, select `release` and click **Approve and deploy**.
+4. Confirm that both runs pass and that the release lists every asset in [PHP release assets](#php-release-assets). Re-run a canceled or failed run from the **Actions** tab.
 
 To release a pre-release, tag a version with a suffix, such as `1.2.3-rc.1`. `Release PHP` creates a separate GitHub release with generated notes and marks it as a pre-release. The draft keeps its notes for the final release.
 

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "7ba6d55ddf3142fa439a5e77be620796",
+    "content-hash": "ea77b0aebba650b2be8107158316f9d1",
     "packages": [
         {
             "name": "czproject/git-php",

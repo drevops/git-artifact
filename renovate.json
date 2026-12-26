@@ -1,5 +1,18 @@
 {
     "extends": ["config:recommended"],
+    "ignorePaths": [
+        "**/node_modules/**",
+        "**/bower_components/**",
+        "**/vendor/**",
+        "**/examples/**",
+        "**/__tests__/**",
+        "**/test/**",
+        "**/__fixtures__/**",
+        "**/fixtures/**",
+        "**/Fixtures/**",
+        "**/.mise/locks/**",
+        "**/.config/mise/locks/**"
+    ],
     "automerge": true,
     "rangeStrategy": "bump",
     "dependencyDashboard": {
@@ -7,11 +20,14 @@
     },
     "pinDigests": true,
     "branchPrefix": "deps/",
-    "minimumReleaseAge": "7 days",
+    "minimumReleaseAge": "3 days",
     "minimumReleaseAgePackageManagerSync": true,
     "internalChecksFilter": "strict",
     "lockFileMaintenance": {
         "enabled": true,
+        "automerge": false
+    },
+    "vulnerabilityAlerts": {
         "automerge": false
     },
     "packageRules": [
@@ -34,6 +50,11 @@
             "matchPackageNames": ["*"],
             "groupName": "all dependencies",
             "groupSlug": "all"
+        },
+        {
+            "matchPackageNames": ["*"],
+            "matchUpdateTypes": ["major"],
+            "automerge": false
         },
         {
             "matchManagers": ["composer"],

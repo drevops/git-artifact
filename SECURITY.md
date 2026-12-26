@@ -40,13 +40,13 @@ To verify a downloaded binary:
    curl -fsSLO https://github.com/drevops/git-artifact/releases/latest/download/git-artifact
    ```
 
-2. Check the attestation with [GitHub CLI](https://cli.github.com):
+2. Check the attestation with [GitHub CLI](https://cli.github.com). Replace `TAG` with the release's tag in every command of this step. The check passes only for a file that the release workflow built from that tag:
 
    ```bash
-   gh attestation verify git-artifact --repo drevops/git-artifact --signer-workflow drevops/git-artifact/.github/workflows/release-php.yml
+   gh attestation verify git-artifact --repo drevops/git-artifact --signer-workflow drevops/git-artifact/.github/workflows/release-php.yml --source-ref refs/tags/TAG
    ```
 
-   To check it offline, download `git-artifact-php-TAG.intoto.jsonl` from the release and save the trust roots with `gh attestation trusted-root > trusted_root.jsonl` while still online. Then add `--bundle git-artifact-php-TAG.intoto.jsonl --custom-trusted-root trusted_root.jsonl`. Replace `TAG` with the release's tag.
+   To check it offline, download `git-artifact-php-TAG.intoto.jsonl` from the release and save the trust roots with `gh attestation trusted-root > trusted_root.jsonl` while still online. Then add `--bundle git-artifact-php-TAG.intoto.jsonl --custom-trusted-root trusted_root.jsonl`.
 
    Or check the signature and the checksum with GPG. Download `git-artifact-php-TAG.sha256` and `git-artifact-php-TAG.sha256.asc` from the release, then run:
 
@@ -69,10 +69,10 @@ To verify a downloaded binary:
 
 ## Verify a Docker image
 
-Each published image carries a build provenance attestation. Check it with [GitHub CLI](https://cli.github.com):
+Each release image carries a build provenance attestation. Check it with [GitHub CLI](https://cli.github.com). Replace `TAG` with the release's version tag, such as `1.2.3`, which is also the image tag:
 
 ```bash
-gh attestation verify oci://drevops/git-artifact:TAG --repo drevops/git-artifact --signer-workflow drevops/git-artifact/.github/workflows/release-docker.yml
+gh attestation verify oci://drevops/git-artifact:TAG --repo drevops/git-artifact --signer-workflow drevops/git-artifact/.github/workflows/release-docker.yml --source-ref refs/tags/TAG
 ```
 
-Replace `TAG` with the image tag. A name without a registry resolves to Docker Hub.
+The check needs a version tag, so it doesn't work for `latest` or `canary`. A name without a registry resolves to Docker Hub.

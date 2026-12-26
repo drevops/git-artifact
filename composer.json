@@ -70,7 +70,7 @@
                 "audit": "report"
             },
             "cooldown": {
-                "period": "7 days",
+                "period": "3 days",
                 "ignore": [
                     "symfony/error-handler",
                     "symfony/http-foundation",

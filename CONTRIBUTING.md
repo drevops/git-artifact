@@ -23,7 +23,7 @@ To build the standalone PHAR into `.build/git-artifact`, run `composer build`.
 Lint the `Dockerfile`, build the image and run a container from it:
 
 ```bash
-docker run --rm -i hadolint/hadolint < Dockerfile
+docker run --rm -i hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d < Dockerfile
 docker build -t drevops/git-artifact .
 docker run --rm drevops/git-artifact --help
 ```

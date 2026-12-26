@@ -240,7 +240,7 @@ docker run --rm \
 Cross-platform (`linux/amd64`, `linux/arm64`) images are built by GitHub Actions and pushed to [Docker Hub](https://hub.docker.com/r/drevops/git-artifact):
 
 - `<version>` (e.g. `1.2.3`) - published when a release tag is created on GitHub.
-- `latest` - published when a release tag is created on GitHub.
+- `latest` - published when the release tag is the highest stable version.
 - `canary` - published on every push to the `main` branch (latest unreleased changes).
 
 Pin to a specific `<version>` tag for reproducible deployments and use `canary` only to try out unreleased changes.
