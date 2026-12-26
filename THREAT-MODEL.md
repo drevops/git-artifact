@@ -106,7 +106,7 @@ It mostly runs in CI jobs that hold push credentials for the destination `(assum
   - I18 Pull request code runs under the `pull_request` trigger, never `pull_request_target`. Enforced: `.github/workflows/test-php.yml`, `.github/workflows/test-docker.yml` and `.github/workflows/assign-author.yml` `on`.
   - I19 Only a push to `main` publishes the `canary` image, and the job runs in the `canary` environment. Enforced: `.github/workflows/test-docker.yml` `push-canary-to-registry`.
   - I20 Composer installs in the workflows run no package scripts. Enforced: `.github/workflows/test-php.yml` `Install dependencies`.
-  - I21 New dependency releases wait for a cooldown, except the packages that `composer.json` exempts. Enforced: `composer.json` `config.policy.cooldown`, `renovate.json` `minimumReleaseAge`.
+  - I21 New dependency releases wait for a cooldown before they enter `composer.lock`, except the packages that `composer.json` exempts. The `lowest` jobs of `test-php.yml` skip the cooldown, and their resolved set is never committed. Enforced: `composer.json` `config.policy.cooldown`, `renovate.json` `minimumReleaseAge`.
   - I22 Major, security, lock file and runtime dependency updates need a person to merge them. Enforced: `renovate.json` `vulnerabilityAlerts`, `lockFileMaintenance` and `packageRules`.
 - sinks: jobs that load the deploy key, the `canary` image
 
